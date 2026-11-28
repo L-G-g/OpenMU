@@ -32,6 +32,8 @@
 //     jugador vuelve a su mapa.
 //     Despues de las lineas puede venir [cantidad] y, por cada una, [linea] [se repite, 0 o 1] [sonido]: al mostrar esa
 //     linea el sonido reemplaza al que suena (ver ChangeMusic). Los clientes viejos no leen esa parte.
+//   - C1 08 FF 34 [objeto, 2 bytes big endian] [decimas de segundo, 2 bytes big endian]: ese actor se vuelve piedra
+//     (ver petrify.cpp).
 //   - El sonido de fondo reemplaza a la musica del mapa mientras dura el recuerdo (ver StartMusic).
 //
 // Como funciona:
@@ -47,6 +49,7 @@
 
 #include "../shared.h"
 #include "../ui/peroniaui.h"
+#include "petrify.h"
 
 #include <GL/gl.h>
 #include <mmsystem.h>
@@ -113,7 +116,7 @@ namespace
     constexpr DWORD RivalMarkDuration = 10000; // la marca se repite cada 4 segundos
     constexpr int CodeInterface = 0xFF;        // interfaz de PeroniaMU
     constexpr BYTE SubCodeStoryScene = 0x30;
-    constexpr BYTE SubCodeMemory = 0x31, SubCodeCurtain = 0x32, SubCodeRunner = 0x33;
+    constexpr BYTE SubCodeMemory = 0x31, SubCodeCurtain = 0x32, SubCodeRunner = 0x33, SubCodePetrify = 0x34;
     constexpr DWORD CurtainSceneTimeout = 15000; // ms de telon esperando el recuerdo
     constexpr DWORD CurtainExitTimeout = 8000;   // ms de telon esperando volver al mapa
     constexpr float MemoryLookHeight = 60.0f;    // la camara del recuerdo mira a esta altura sobre el piso
@@ -502,6 +505,7 @@ namespace
         StopMusic();
         g_staged = false;
         g_runners.clear();
+        Petrify::Clear();
         SetPhase(Phase::Idle);
         g_loggedCamera = false;
     }
@@ -874,6 +878,12 @@ namespace
             && packet[3] == SubCodeRunner)
         {
             OnRunner(packet);
+            return 1;
+        }
+        else if (code == CodeInterface && packet != nullptr && size >= 8 && packet[0] == 0xC1
+            && packet[3] == SubCodePetrify)
+        {
+            Petrify::OnPacket(packet);
             return 1;
         }
 
@@ -1538,6 +1548,8 @@ namespace
             ForceRunnersToRun();
         }
 
+        Petrify::Frame();
+
         if (g_phase != Phase::Idle && g_phase != Phase::Waiting)
         {
             DrawScene();
@@ -1607,6 +1619,7 @@ extern "C" __declspec(dllexport) bool StartCinematicas(const CinematicasHost* ho
         return false;
     }
 
+    Petrify::Install(host->iniPath, host->log);
     host->setCameraOverride(&OverrideCamera);
     host->setKeyTick(&KeyTick);
     g_log("Cinematicas listas (click en un espectro del refugio).");
