@@ -14,6 +14,12 @@
 //   - Mientras se convierte, la pieza se dibuja normal y encima la piedra con alfa creciente.
 //   - La pose: el cuadro de la animacion (OBJECT +0x8C) se fija en cada cuadro al que tenia al empezar.
 //   - Termina al salir del recuerdo (Clear) o al cambiar de mapa.
+//
+// Las cadenas: el servidor repite cada 2,5 s el resultado de la skill de Illusion Temple 211 (C1 0B BF 02), pero el
+// cliente solo crea su efecto dentro del templo (sus modelos se cargan con ese mapa). Mientras llegue, esta DLL dibuja
+// en el mundo una cadena de eslabones de metal con un brillo violeta, de las manos del lanzador al pecho del objetivo,
+// un poco caida en el medio. Se dibuja con OpenGL dentro de la primera pieza con textura de cada cuadro (RenderBody):
+// ahi la matriz del juego es la de la camara y los vertices estan en coordenadas del mundo.
 
 #include "petrify.h"
 
@@ -21,6 +27,7 @@
 #include "../ui/peroniaui.h"
 
 #include <GL/gl.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -67,7 +74,26 @@ namespace
         float frame;
     };
 
+    constexpr WORD RestrictionSkill = 211;
+    constexpr int FirstTempleMap = 45, LastTempleMap = 50; // Illusion Temple: ahi la dibuja el juego
+    constexpr DWORD ChainTimeout = 3500;    // sin repeticion en este tiempo, la cadena se va
+    constexpr float CasterHeight = 130.0f, TargetHeight = 110.0f, ChainSag = 45.0f;
+    constexpr float LinkLength = 24.0f, LinkWidth = 11.0f;
+
+    struct Chain
+    {
+        WORD caster;
+        WORD target;
+        DWORD seen;
+        bool placed;
+        float from[3];
+        float to[3];
+    };
+
     LogFunction g_log = nullptr;
+    std::vector<Chain> g_chains;
+    DWORD g_frame = 0;
+    DWORD g_chainFrame = 0;
     char g_texturePath[MAX_PATH] = "Data\\Skill\\stone01.OZJ";
     bool g_gray = true;
     GLuint g_texture = 0;
@@ -131,6 +157,127 @@ namespace
         return nullptr;
     }
 
+    bool PositionOf(WORD id, float* position)
+    {
+        BYTE* character = FindCharacter(id);
+        if (character == nullptr)
+        {
+            return false;
+        }
+
+        memcpy(position, character + CharObject + ObjPosition, sizeof(float) * 3);
+        return true;
+    }
+
+    void Normalize(float* v)
+    {
+        const float length = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        if (length > 0.0001f)
+        {
+            v[0] /= length;
+            v[1] /= length;
+            v[2] /= length;
+        }
+    }
+
+    void ChainPoint(const Chain& chain, float t, float* point)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            point[i] = chain.from[i] + (chain.to[i] - chain.from[i]) * t;
+        }
+
+        point[2] += CasterHeight + (TargetHeight - CasterHeight) * t - ChainSag * 4.0f * t * (1.0f - t);
+    }
+
+    void DrawChain(const Chain& chain, float pulse)
+    {
+        float a[3], b[3];
+        ChainPoint(chain, 0.0f, a);
+        ChainPoint(chain, 1.0f, b);
+        const float dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+        const float length = sqrtf(dx * dx + dy * dy + dz * dz);
+        const int links = length > LinkLength ? static_cast<int>(length / (LinkLength * 0.75f)) : 1;
+
+        // Brillo: dos lineas sumadas a la imagen, una ancha y tenue y otra fina.
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        const float widths[2] = { 9.0f, 3.0f };
+        const float alphas[2] = { 0.25f + 0.15f * pulse, 0.55f + 0.25f * pulse };
+        for (int pass = 0; pass < 2; pass++)
+        {
+            glLineWidth(widths[pass]);
+            glColor4f(0.6f, 0.4f, 1.0f, alphas[pass]);
+            glBegin(GL_LINE_STRIP);
+            for (int i = 0; i <= 24; i++)
+            {
+                float point[3];
+                ChainPoint(chain, i / 24.0f, point);
+                glVertex3fv(point);
+            }
+
+            glEnd();
+        }
+
+        // Eslabones: ovalos que se alternan de plano, en metal claro.
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glLineWidth(2.5f);
+        for (int k = 0; k < links; k++)
+        {
+            const float t0 = static_cast<float>(k) / links, t1 = static_cast<float>(k + 1) / links;
+            float p0[3], p1[3], center[3], axis[3];
+            ChainPoint(chain, t0, p0);
+            ChainPoint(chain, t1, p1);
+            for (int i = 0; i < 3; i++)
+            {
+                center[i] = (p0[i] + p1[i]) * 0.5f;
+                axis[i] = p1[i] - p0[i];
+            }
+
+            Normalize(axis);
+            float side[3] = { axis[1], -axis[0], 0.0f }; // horizontal, perpendicular a la cadena
+            Normalize(side);
+            float up[3] = { axis[1] * side[2] - axis[2] * side[1], axis[2] * side[0] - axis[0] * side[2],
+                axis[0] * side[1] - axis[1] * side[0] };
+            const float* across = (k % 2) == 0 ? side : up;
+            const float shade = 0.65f + 0.2f * ((k % 2) == 0 ? 1.0f : 0.0f);
+            glColor4f(shade, shade * 0.95f, shade * 1.1f, 1.0f);
+            glBegin(GL_LINE_LOOP);
+            for (int i = 0; i < 12; i++)
+            {
+                const float angle = i * 6.2831853f / 12.0f;
+                const float c = cosf(angle) * LinkLength * 0.5f, s = sinf(angle) * LinkWidth * 0.5f;
+                glVertex3f(center[0] + axis[0] * c + across[0] * s, center[1] + axis[1] * c + across[1] * s,
+                    center[2] + axis[2] * c + across[2] * s);
+            }
+
+            glEnd();
+        }
+    }
+
+    void DrawChains()
+    {
+        const DWORD now = GetTickCount();
+        const float pulse = 0.5f + 0.5f * sinf(now * 0.006f);
+        glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT);
+        glDisable(GL_TEXTURE_2D);
+        glDisable(GL_CULL_FACE);
+        glDisable(GL_ALPHA_TEST);
+        glDisable(GL_FOG);
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_FALSE);
+        glEnable(GL_BLEND);
+        glEnable(GL_LINE_SMOOTH);
+        for (const Chain& chain : g_chains)
+        {
+            if (chain.placed && now - chain.seen <= ChainTimeout)
+            {
+                DrawChain(chain, pulse);
+            }
+        }
+
+        glPopAttrib();
+    }
+
     // Comienzo original de RenderBody y salto al resto.
     __declspec(naked) void RenderBodyTrampoline()
     {
@@ -163,6 +310,12 @@ namespace
         float v, int hiddenMesh, int texture)
     {
         const auto original = reinterpret_cast<RenderBodyType>(&RenderBodyTrampoline);
+        if (!g_chains.empty() && g_chainFrame != g_frame && flags == RenderTextureFlag)
+        {
+            g_chainFrame = g_frame;
+            DrawChains();
+        }
+
         const Stone* stone = !g_stones.empty() && model != nullptr ? StoneAt(model) : nullptr;
         if (stone == nullptr)
         {
@@ -277,6 +430,14 @@ namespace Petrify
             }
         }
 
+        for (size_t i = g_chains.size(); i-- > 0;)
+        {
+            if (g_chains[i].target == id)
+            {
+                g_chains.erase(g_chains.begin() + i);
+            }
+        }
+
         Stone stone{};
         stone.id = id;
         stone.start = GetTickCount();
@@ -287,15 +448,45 @@ namespace Petrify
         if (g_log) g_log("Cinematicas: %u se vuelve piedra en %u ms.", id, stone.duration);
     }
 
+    void OnChainPacket(const BYTE* packet)
+    {
+        const WORD skill = static_cast<WORD>(packet[5] << 8 | packet[6]);
+        if (!g_installed || skill != RestrictionSkill || (*CurrentMap >= FirstTempleMap && *CurrentMap <= LastTempleMap))
+        {
+            return;
+        }
+
+        const WORD caster = static_cast<WORD>((packet[7] | packet[8] << 8) & IdMask);
+        const WORD target = static_cast<WORD>((packet[9] | packet[10] << 8) & IdMask);
+        g_map = *CurrentMap;
+        for (Chain& chain : g_chains)
+        {
+            if (chain.caster == caster && chain.target == target)
+            {
+                chain.seen = GetTickCount();
+                return;
+            }
+        }
+
+        Chain chain{};
+        chain.caster = caster;
+        chain.target = target;
+        chain.seen = GetTickCount();
+        g_chains.push_back(chain);
+        if (g_log) g_log("Cinematicas: cadena de %u a %u.", caster, target);
+    }
+
     void Clear()
     {
+        g_chains.clear();
         g_stones.clear();
         g_binding = false;
     }
 
     void Frame()
     {
-        if (g_stones.empty())
+        g_frame++;
+        if (g_stones.empty() && g_chains.empty())
         {
             return;
         }
@@ -308,6 +499,19 @@ namespace Petrify
 
         __try
         {
+            const DWORD now = GetTickCount();
+            for (size_t i = g_chains.size(); i-- > 0;)
+            {
+                Chain& chain = g_chains[i];
+                if (now - chain.seen > ChainTimeout)
+                {
+                    g_chains.erase(g_chains.begin() + i);
+                    continue;
+                }
+
+                chain.placed = PositionOf(chain.caster, chain.from) && PositionOf(chain.target, chain.to);
+            }
+
             for (Stone& stone : g_stones)
             {
                 BYTE* character = FindCharacter(stone.id);
@@ -332,6 +536,7 @@ namespace Petrify
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
             g_stones.clear();
+            g_chains.clear();
         }
     }
 }

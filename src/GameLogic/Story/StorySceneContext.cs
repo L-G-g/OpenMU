@@ -9,6 +9,7 @@ using System.Threading;
 using MUnique.OpenMU.GameLogic.MiniGames;
 using MUnique.OpenMU.GameLogic.NPC;
 using MUnique.OpenMU.GameLogic.Offline;
+using MUnique.OpenMU.GameLogic.PlayerActions.Skills;
 using MUnique.OpenMU.GameLogic.Spectres;
 using MUnique.OpenMU.GameLogic.Views.World;
 using MUnique.OpenMU.Pathfinding;
@@ -67,6 +68,11 @@ public sealed class StorySceneContext : MiniGameContext
     /// The time of a step of a monster actor which walks (the shadows walk slowly).
     /// </summary>
     private static readonly TimeSpan MonsterStepTime = TimeSpan.FromMilliseconds(600);
+
+    /// <summary>
+    /// How long after a skill hits an actor which holds a pose it takes the pose again.
+    /// </summary>
+    private static readonly TimeSpan HeldPoseRestoreDelay = TimeSpan.FromMilliseconds(900);
 
     private readonly ConcurrentDictionary<int, RivalPlayer> _actors = new();
     private readonly ConcurrentDictionary<int, NonPlayerCharacter> _npcs = new();
@@ -428,7 +434,43 @@ public sealed class StorySceneContext : MiniGameContext
             actor.Rotation = actor.Position.GetDirectionTo(target.Position);
         }
 
-        await actor.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(p => p.ShowSkillAnimationAsync(actor, target, skill, true), false).ConfigureAwait(false);
+        if (skill.SkillType is SkillType.AreaSkillAutomaticHits or SkillType.AreaSkillExplicitHits or SkillType.AreaSkillExplicitTarget)
+        {
+            // An area skill (like Aqua Beam) is only drawn by the client with the area skill animation, towards a point.
+            var point = target?.Position ?? actor.Position;
+            var rotation = AreaSkillTargetSelector.ConvertAngleToRotation((float)actor.Position.GetAngleDegreeTo(point));
+            await actor.ForEachWorldObserverAsync<IShowAreaSkillAnimationPlugIn>(p => p.ShowAreaSkillAnimationAsync(actor, skill, point, rotation), false).ConfigureAwait(false);
+        }
+        else
+        {
+            await actor.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(p => p.ShowSkillAnimationAsync(actor, target, skill, true), false).ConfigureAwait(false);
+        }
+
+        // A hit makes the client stand the target up: an actor which holds a pose (on his knees) takes it again.
+        if (cue.TargetActor >= 0 && this._heldAnimations.ContainsKey(cue.TargetActor))
+        {
+            _ = Task.Run(() => this.RestoreHeldAnimationAsync(cue.TargetActor));
+        }
+    }
+
+    private async Task RestoreHeldAnimationAsync(int index)
+    {
+        try
+        {
+            await Task.Delay(HeldPoseRestoreDelay, this._cts.Token).ConfigureAwait(false);
+            if (this._heldAnimations.TryGetValue(index, out var held) && this._actors.TryGetValue(index, out var target))
+            {
+                await ShowAnimationAsync(target, held).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // the memory ended
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Could not restore the pose of actor {index}.", index);
+        }
     }
 
     private void StartChain(int caster, int target)
@@ -668,14 +710,19 @@ public sealed class StorySceneContext : MiniGameContext
             return;
         }
 
+        // A monster can only spawn on a walkable spot: one which starts somewhere else (for example on the lava of a
+        // pit) spawns where it looks at and is put on its spot before it is added to the map.
+        var spawnSpot = look.ObjectKind == NpcObjectKind.Monster && !this.Map.Terrain.WalkMap[definition.Spot.X, definition.Spot.Y]
+            ? definition.LooksAt
+            : definition.Spot;
         var area = new MonsterSpawnArea
         {
             MonsterDefinition = look,
             GameMap = this.Map.Definition,
-            X1 = definition.Spot.X,
-            X2 = definition.Spot.X,
-            Y1 = definition.Spot.Y,
-            Y2 = definition.Spot.Y,
+            X1 = spawnSpot.X,
+            X2 = spawnSpot.X,
+            Y1 = spawnSpot.Y,
+            Y2 = spawnSpot.Y,
             Direction = definition.Spot.GetDirectionTo(definition.LooksAt),
             Quantity = 1,
         };
@@ -700,6 +747,12 @@ public sealed class StorySceneContext : MiniGameContext
         }
 
         npc.Initialize();
+        if (npc.Position != definition.Spot)
+        {
+            npc.Position = definition.Spot;
+            npc.Rotation = definition.Spot.GetDirectionTo(definition.LooksAt);
+        }
+
         await this.Map.AddAsync(npc).ConfigureAwait(false);
         npc.OnSpawn();
     }

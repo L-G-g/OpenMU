@@ -112,6 +112,7 @@ namespace
 
     // --- Paquetes ---
     constexpr int CodeSpectres = 0xFD;
+    constexpr int CodeIllusionTemple = 0xBF;
     constexpr BYTE SubCodeDialogue = 0x04, SubCodeRival = 0x05;
     constexpr DWORD RivalMarkDuration = 10000; // la marca se repite cada 4 segundos
     constexpr int CodeInterface = 0xFF;        // interfaz de PeroniaMU
@@ -847,6 +848,12 @@ namespace
 
     int __cdecl PacketHook(int code, BYTE* packet, int size, int encrypted)
     {
+        // Las cadenas de Illusion Temple: se dibujan aca y el juego tambien las recibe (pose del lanzador).
+        if (code == CodeIllusionTemple && packet != nullptr && size >= 11 && packet[0] == 0xC1 && packet[3] == 0x02)
+        {
+            Petrify::OnChainPacket(packet);
+        }
+
         if (code == CodeSpectres && packet != nullptr && size >= 5)
         {
             const BYTE subCode = packet[0] == 0xC1 ? packet[3] : packet[4];

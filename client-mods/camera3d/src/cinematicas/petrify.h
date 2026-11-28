@@ -1,4 +1,4 @@
-// Petrificacion de actores en los recuerdos de la historia (parte de cinematicas.dll).
+// Petrificacion y cadenas de los actores en los recuerdos de la historia (parte de cinematicas.dll).
 #pragma once
 
 #include <windows.h>
@@ -13,6 +13,11 @@ namespace Petrify
     // C1 08 FF 34 [objeto, 2 bytes big endian] [decimas de segundo, 2 bytes big endian]: ese personaje se vuelve
     // piedra en ese tiempo y se queda quieto.
     void OnPacket(const BYTE* packet);
+
+    // C1 0B BF 02 [resultado] [skill, 2 bytes big endian] [lanzador, 2 bytes little endian] [objetivo, 2 bytes little
+    // endian]: el resultado de una skill de Illusion Temple. Con la 211 (restriccion), se dibuja una cadena del
+    // lanzador al objetivo mientras se repita (el cliente solo la dibuja dentro del templo).
+    void OnChainPacket(const BYTE* packet);
 
     // Todos vuelven a la normal (fin del recuerdo).
     void Clear();

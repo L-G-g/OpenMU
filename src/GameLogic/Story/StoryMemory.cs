@@ -310,7 +310,7 @@ public sealed record StoryMemory(
     /// The camera is turned like in the picture of the request: the dais at the top left, the doors at the bottom right.
     /// </remarks>
     public static StoryMemory Sacrifice { get; } = new(
-        "Hace mil anos, en el castillo de Devias...",
+        "Hace mil años, en el castillo de Devias...",
         new Point(225, 231),
         new StoryMemoryCamera(new Point(226, 232), 165, 60, 48.5f, 1150),
         [
@@ -350,7 +350,7 @@ public sealed record StoryMemory(
     /// 12 / 24..27 with room for the bishop behind it (10..11 / 25..26), the door is at its other end (30 / 24..27).
     /// </remarks>
     public static StoryMemory Wedding { get; } = new(
-        "Hace mil anos, en la iglesia de Devias...",
+        "Hace mil años, en la iglesia de Devias...",
         new Point(20, 21),
         new StoryMemoryCamera(new Point(15, 26), 165, -45, 48.5f, 1350),
         [
@@ -430,9 +430,9 @@ public sealed record StoryMemory(
     /// The floor is at the height 218. The camera looks to the north, so Etramu and the emperor stand at the left (west).
     /// </remarks>
     public static StoryMemory Seal { get; } = new(
-        "Hace mil anos, en la Torre Perdida...",
-        new Point(37, 212),
-        new StoryMemoryCamera(new Point(30, 212), 218, 0, 48.5f, 1300),
+        "Hace mil años, en la Torre Perdida...",
+        new Point(33, 212),
+        new StoryMemoryCamera(new Point(28, 212), 218, 0, 48.5f, 1500),
         [
             // Legendary set and Legendary Staff, like in the memory of the sacrifice. He faces Etramu.
             new StoryMemoryActor("Mephis", "Mephis", SpectreKind.Mage, 13, [(7, 3), (8, 3), (9, 3), (10, 3), (11, 3), (5, 5)], new Point(30, 212), new Point(25, 212)),
@@ -440,8 +440,8 @@ public sealed record StoryMemory(
             // Venom Mist set and Platina Staff.
             new StoryMemoryActor("Etramu", "Etramu Renos", SpectreKind.Mage, 13, [(7, 30), (8, 30), (9, 30), (10, 30), (11, 30), (5, 13)], new Point(25, 212), new Point(30, 212)),
 
-            // Glorious set; he only watches.
-            new StoryMemoryActor("Muren", "Emperador Muren", SpectreKind.Lord, 13, [(7, 38), (8, 38), (9, 38), (10, 38), (11, 38)], new Point(22, 212), new Point(30, 212)),
+            // Glorious set; he only watches, a step behind Etramu.
+            new StoryMemoryActor("Muren", "Emperador Muren", SpectreKind.Lord, 13, [(7, 38), (8, 38), (9, 38), (10, 38), (11, 38)], new Point(24, 213), new Point(30, 212)),
 
             // The four mages of the Empire, one at each pit: Sphinx set and Gorgon Staff.
             new StoryMemoryActor("Mago1", "Mago del Imperio", SpectreKind.Mage, 9, [(7, 7), (8, 7), (9, 7), (10, 7), (11, 7), (5, 4)], new Point(29, 209), new Point(30, 212)),
@@ -452,7 +452,8 @@ public sealed record StoryMemory(
             // The titan has no body of its own: it talks from the pits.
             new StoryMemoryActor("Secneum", "Secneum", SpectreKind.Mage, 0, [], new Point(30, 212), new Point(30, 212), IsVoice: true),
 
-            // Its shadows rise from the pits (on the lava, next to the mages) and go into Mephis.
+            // Its shadows rise from the pits (on the lava, next to the mages: the server puts them there after the spawn on
+            // a walkable spot) and go into Mephis.
             new StoryMemoryActor("Sombra1", "Sombra", SpectreKind.Mage, 0, [], new Point(28, 209), new Point(30, 212), EntersAtLine: 5, NpcNumber: ShadowLookNumber),
             new StoryMemoryActor("Sombra2", "Sombra", SpectreKind.Mage, 0, [], new Point(32, 209), new Point(30, 212), EntersAtLine: 5, NpcNumber: ShadowLookNumber),
             new StoryMemoryActor("Sombra3", "Sombra", SpectreKind.Mage, 0, [], new Point(28, 215), new Point(30, 212), EntersAtLine: 5, NpcNumber: ShadowLookNumber),
@@ -521,12 +522,12 @@ public sealed record StoryMemory(
             new(17, SealEtramu, StoryMemoryCueKind.Unchain),
             new(17, SealMephis, StoryMemoryCueKind.Petrify, Seconds: 4),
 
-            // The mages lower their arms; the emperor leaves to the south.
+            // The mages lower their arms; the emperor leaves to the west.
             new(18, FirstMage, StoryMemoryCueKind.StandUp),
             new(18, FirstMage + 1, StoryMemoryCueKind.StandUp),
             new(18, FirstMage + 2, StoryMemoryCueKind.StandUp),
             new(18, FirstMage + 3, StoryMemoryCueKind.StandUp),
-            new(23, SealMuren, StoryMemoryCueKind.Leave, new Point(22, 202)),
+            new(23, SealMuren, StoryMemoryCueKind.Leave, new Point(21, 213)),
         ],
         SealStageLevel);
 }
