@@ -11,6 +11,7 @@ using MUnique.OpenMU.GameLogic.NPC;
 using MUnique.OpenMU.GameLogic.Story;
 using MUnique.OpenMU.GameLogic.Views;
 using MUnique.OpenMU.Network;
+using MUnique.OpenMU.Pathfinding;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
@@ -54,7 +55,15 @@ public class StorySceneViewPlugIn : IStorySceneViewPlugIn
     /// </summary>
     internal const byte RunSubCode = 0x33;
 
+    /// <summary>
+    /// The sub code of the packet which turns an actor into stone.
+    /// </summary>
     internal const byte PetrifySubCode = 0x34;
+
+    /// <summary>
+    /// The sub code of the chain from a point to an actor.
+    /// </summary>
+    internal const byte PointChainSubCode = 0x35;
 
     /// <summary>
     /// The number of the skill "Spell of Restriction" of the Illusion Temple, whose chains of light the client shows.
@@ -166,6 +175,33 @@ public class StorySceneViewPlugIn : IStorySceneViewPlugIn
             BinaryPrimitives.WriteUInt16LittleEndian(span[7..], casterId);
             BinaryPrimitives.WriteUInt16LittleEndian(span[9..], targetId);
             return 11;
+        }
+
+        await connection.SendAsync(Write).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ShowPointChainAsync(MUnique.OpenMU.GameLogic.IIdentifiable target, Point point)
+    {
+        if (this._player.Connection is not { } connection)
+        {
+            return;
+        }
+
+        var id = target.GetId(this._player);
+
+        int Write()
+        {
+            // C1 08 FF 35 [object, big endian] [x] [y]: a chain from the corner x * 100, y * 100 to the object.
+            var span = connection.Output.GetSpan(8)[..8];
+            span[0] = 0xC1;
+            span[1] = 8;
+            span[2] = Code;
+            span[3] = PointChainSubCode;
+            BinaryPrimitives.WriteUInt16BigEndian(span[4..], id);
+            span[6] = point.X;
+            span[7] = point.Y;
+            return 8;
         }
 
         await connection.SendAsync(Write).ConfigureAwait(false);

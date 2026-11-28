@@ -354,6 +354,9 @@ public sealed class StorySceneContext : MiniGameContext
             case StoryMemoryCueKind.Chain:
                 this.StartChain(cue.Actor, cue.TargetActor);
                 break;
+            case StoryMemoryCueKind.ChainToPoint when cue.Target is { } point:
+                this.StartPointChain(cue.Actor, point, cue.Seconds);
+                break;
             case StoryMemoryCueKind.Petrify:
                 this.StopChainsAt(cue.Actor);
                 this._petrified[cue.Actor] = Math.Max(cue.Seconds, 0);
@@ -486,6 +489,50 @@ public sealed class StorySceneContext : MiniGameContext
         _ = Task.Run(() => this.ChainAsync(caster, target, cts.Token));
     }
 
+    /// <summary>
+    /// The key of a chain to a point in <see cref="_chains"/>, next to the chains of the casters (indices of actors).
+    /// </summary>
+    private static int GetPointChainKey(int actor, Point point) => 1_000_000 + (actor << 16) + (point.X << 8) + point.Y;
+
+    private void StartPointChain(int actor, Point point, float delaySeconds)
+    {
+        var key = GetPointChainKey(actor, point);
+        this.StopChain(key);
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(this._cts.Token);
+        if (!this._chains.TryAdd(key, cts))
+        {
+            cts.Dispose();
+            return;
+        }
+
+        _ = Task.Run(() => this.PointChainAsync(actor, point, TimeSpan.FromSeconds(Math.Max(delaySeconds, 0)), cts.Token));
+    }
+
+    private async Task PointChainAsync(int actor, Point point, TimeSpan delay, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                if (this._owner is { } owner && this.GetActorObject(actor) is IIdentifiable target)
+                {
+                    await owner.InvokeViewPlugInAsync<IStorySceneViewPlugIn>(p => p.ShowPointChainAsync(target, point)).ConfigureAwait(false);
+                }
+
+                await Task.Delay(ChainInterval, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The chain is over.
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "{context}: Error while showing a chain to a point.", this);
+        }
+    }
+
     private void StopChain(int caster)
     {
         if (this._chains.TryRemove(caster, out var cts))
@@ -502,6 +549,10 @@ public sealed class StorySceneContext : MiniGameContext
             if (cue.Kind == StoryMemoryCueKind.Chain && cue.TargetActor == target)
             {
                 this.StopChain(cue.Actor);
+            }
+            else if (cue.Kind == StoryMemoryCueKind.ChainToPoint && cue.Actor == target && cue.Target is { } point)
+            {
+                this.StopChain(GetPointChainKey(target, point));
             }
         }
     }

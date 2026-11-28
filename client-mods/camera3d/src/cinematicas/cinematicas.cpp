@@ -34,6 +34,8 @@
 //     linea el sonido reemplaza al que suena (ver ChangeMusic). Los clientes viejos no leen esa parte.
 //   - C1 08 FF 34 [objeto, 2 bytes big endian] [decimas de segundo, 2 bytes big endian]: ese actor se vuelve piedra
 //     (ver petrify.cpp).
+//   - C1 08 FF 35 [objeto, 2 bytes big endian] [x] [y]: una cadena desde el piso (x * 100, y * 100) hasta ese actor
+//     (ver petrify.cpp).
 //   - El sonido de fondo reemplaza a la musica del mapa mientras dura el recuerdo (ver StartMusic).
 //
 // Como funciona:
@@ -117,7 +119,7 @@ namespace
     constexpr DWORD RivalMarkDuration = 10000; // la marca se repite cada 4 segundos
     constexpr int CodeInterface = 0xFF;        // interfaz de PeroniaMU
     constexpr BYTE SubCodeStoryScene = 0x30;
-    constexpr BYTE SubCodeMemory = 0x31, SubCodeCurtain = 0x32, SubCodeRunner = 0x33, SubCodePetrify = 0x34;
+    constexpr BYTE SubCodeMemory = 0x31, SubCodeCurtain = 0x32, SubCodeRunner = 0x33, SubCodePetrify = 0x34, SubCodePointChain = 0x35;
     constexpr DWORD CurtainSceneTimeout = 15000; // ms de telon esperando el recuerdo
     constexpr DWORD CurtainExitTimeout = 8000;   // ms de telon esperando volver al mapa
     constexpr float MemoryLookHeight = 60.0f;    // la camara del recuerdo mira a esta altura sobre el piso
@@ -891,6 +893,12 @@ namespace
             && packet[3] == SubCodePetrify)
         {
             Petrify::OnPacket(packet);
+            return 1;
+        }
+        else if (code == CodeInterface && packet != nullptr && size >= 8 && packet[0] == 0xC1
+            && packet[3] == SubCodePointChain)
+        {
+            Petrify::OnPointChainPacket(packet);
             return 1;
         }
 

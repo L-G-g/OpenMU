@@ -104,6 +104,13 @@ public enum StoryMemoryCueKind
     Chain,
 
     /// <summary>
+    /// A chain (drawn by cinematicas.dll) binds the actor to a point of the floor (<see cref="StoryMemoryCue.Target"/>,
+    /// the corner between four tiles), <see cref="StoryMemoryCue.Seconds"/> after the line is shown, until a
+    /// <see cref="Petrify"/> of the actor.
+    /// </summary>
+    ChainToPoint,
+
+    /// <summary>
     /// The chains of the actor (see <see cref="Chain"/>) aren't cast again.
     /// </summary>
     Unchain,
@@ -126,7 +133,7 @@ public enum StoryMemoryCueKind
 /// <param name="Holds">If set to <c>true</c>, the <paramref name="Animation"/> is a pose which the actor keeps until the next cue.</param>
 /// <param name="TargetActor">The index of the actor at which a <see cref="StoryMemoryCueKind.Cast"/> or a <see cref="StoryMemoryCueKind.Chain"/> aims.</param>
 /// <param name="Skill">The number of the skill of a <see cref="StoryMemoryCueKind.Cast"/>.</param>
-/// <param name="Seconds">How long a <see cref="StoryMemoryCueKind.Petrify"/> takes until the actor is all stone.</param>
+/// <param name="Seconds">How long a <see cref="StoryMemoryCueKind.Petrify"/> takes until the actor is all stone, or how long after the line a <see cref="StoryMemoryCueKind.ChainToPoint"/> starts.</param>
 public sealed record StoryMemoryCue(int Line, int Actor, StoryMemoryCueKind Kind, Point? Target = null, byte Animation = 0, bool Holds = false, int TargetActor = -1, short Skill = 0, float Seconds = 3);
 
 /// <summary>
@@ -431,7 +438,7 @@ public sealed record StoryMemory(
     /// </remarks>
     public static StoryMemory Seal { get; } = new(
         "Hace mil años, en la Torre Perdida...",
-        new Point(33, 212),
+        new Point(27, 212),
         new StoryMemoryCamera(new Point(28, 212), 218, 0, 48.5f, 1500),
         [
             // Legendary set and Legendary Staff, like in the memory of the sacrifice. He faces Etramu.
@@ -503,6 +510,12 @@ public sealed record StoryMemory(
             new(9, FirstShadow + 1, StoryMemoryCueKind.Leave, new Point(31, 212)),
             new(11, FirstShadow + 2, StoryMemoryCueKind.Leave, new Point(29, 212)),
             new(11, FirstShadow + 3, StoryMemoryCueKind.Leave, new Point(31, 212)),
+
+            // Each shadow which goes into Mephis leaves a chain from its pit (the middle of the pit) to him.
+            new(8, SealMephis, StoryMemoryCueKind.ChainToPoint, new Point(27, 209), Seconds: 2),
+            new(9, SealMephis, StoryMemoryCueKind.ChainToPoint, new Point(34, 209), Seconds: 2),
+            new(11, SealMephis, StoryMemoryCueKind.ChainToPoint, new Point(27, 216), Seconds: 2),
+            new(11, SealMephis, StoryMemoryCueKind.ChainToPoint, new Point(34, 216), Seconds: 2),
 
             // The mage who heard the name looks at Etramu, and back to his pit.
             new(12, FirstMage, StoryMemoryCueKind.Turn, new Point(25, 212)),

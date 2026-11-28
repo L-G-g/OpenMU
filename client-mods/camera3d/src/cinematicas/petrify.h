@@ -19,6 +19,10 @@ namespace Petrify
     // lanzador al objetivo mientras se repita (el cliente solo la dibuja dentro del templo).
     void OnChainPacket(const BYTE* packet);
 
+    // C1 08 FF 35 [objeto, 2 bytes big endian] [x] [y]: una cadena desde el punto del piso x * 100, y * 100 (la esquina
+    // entre cuatro casillas) hasta ese personaje, mientras se repita.
+    void OnPointChainPacket(const BYTE* packet);
+
     // Todos vuelven a la normal (fin del recuerdo).
     void Clear();
 

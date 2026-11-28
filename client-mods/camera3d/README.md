@@ -767,6 +767,11 @@ de la entrada de Atlans y pasa en la sala del trono del castillo de Devias.
   con la luz del modelo (`BMD +0x48`) en gris y la textura de `PetrifyTexture`; mientras se convierte, la piedra se
   dibuja encima con alfa creciente. El cuadro de la animación (`OBJECT +0x8C`) queda fijo. Se borra al terminar la
   escena o al cambiar de mapa.
+- `C1 0B BF 02` (resultado de la skill 211 de Illusion Temple, las cadenas): el juego solo las dibuja dentro del templo,
+  así que fuera de él `petrify.cpp` dibuja una cadena de eslabones grises con brillo violeta del lanzador al objetivo
+  mientras el servidor la repita (cada 2,5 s). `C1 08 FF 35 [id alto] [id bajo] [x] [y]` hace lo mismo desde el punto
+  del piso `x * 100`, `y * 100` (en el primer sello, una cadena desde cada fosa hasta Mephis). Las cadenas de un actor
+  se van cuando se vuelve piedra.
 - El sonido de fondo es un archivo del cliente (un .wav PCM; el primer recuerdo usa `Data\Sound\RecuerdoSacrificio.wav`,
   que no es del cliente original: va con el cliente de PeroniaMU y sin él la escena queda sin música) y suena con `PlaySound` en vez de la música del mapa: mientras dura, la tabla de mp3 del juego
   (`0x00E609F0`) apunta a un nombre que no existe y ese nombre queda como el que suena (`0x00E8C2A8`), así el juego no

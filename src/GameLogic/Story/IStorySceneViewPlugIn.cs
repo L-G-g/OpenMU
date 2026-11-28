@@ -6,6 +6,7 @@ namespace MUnique.OpenMU.GameLogic.Story;
 
 using MUnique.OpenMU.GameLogic.NPC;
 using MUnique.OpenMU.GameLogic.Views;
+using MUnique.OpenMU.Pathfinding;
 
 /// <summary>
 /// A view plugin which shows the scenes of the story mode to a player, for cinematicas.dll of the PeroniaMU client.
@@ -50,6 +51,15 @@ public interface IStorySceneViewPlugIn : IViewPlugIn
     /// <param name="target">The actor who is bound.</param>
     /// <returns>The task.</returns>
     ValueTask ShowChainsAsync(IIdentifiable caster, IIdentifiable target);
+
+    /// <summary>
+    /// Shows a chain (drawn by cinematicas.dll) from a point of the floor to an actor. Like the chains of
+    /// <see cref="ShowChainsAsync"/>, it's sent again every few seconds while it lasts.
+    /// </summary>
+    /// <param name="target">The actor who is bound.</param>
+    /// <param name="point">The point of the floor: the corner between four tiles (x * 100, y * 100 in the client).</param>
+    /// <returns>The task.</returns>
+    ValueTask ShowPointChainAsync(IIdentifiable target, Point point);
 
     /// <summary>
     /// Tells the client that an actor turns into stone (cinematicas.dll): it keeps its pose and gets the texture of

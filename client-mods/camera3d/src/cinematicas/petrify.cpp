@@ -79,6 +79,8 @@ namespace
     constexpr DWORD ChainTimeout = 3500;    // sin repeticion en este tiempo, la cadena se va
     constexpr float CasterHeight = 130.0f, TargetHeight = 110.0f, ChainSag = 45.0f;
     constexpr float LinkLength = 24.0f, LinkWidth = 11.0f;
+    constexpr float PointHeight = 20.0f;    // las cadenas desde el piso salen apenas por encima (de la lava)
+    constexpr WORD NoCaster = 0xFFFF;
 
     struct Chain
     {
@@ -86,6 +88,8 @@ namespace
         WORD target;
         DWORD seen;
         bool placed;
+        bool fromPoint;  // desde un punto del piso (C1 08 FF 35) y no desde un personaje
+        float point[2];
         float from[3];
         float to[3];
     };
@@ -187,7 +191,8 @@ namespace
             point[i] = chain.from[i] + (chain.to[i] - chain.from[i]) * t;
         }
 
-        point[2] += CasterHeight + (TargetHeight - CasterHeight) * t - ChainSag * 4.0f * t * (1.0f - t);
+        const float start = chain.fromPoint ? PointHeight : CasterHeight;
+        point[2] += start + (TargetHeight - start) * t - (chain.fromPoint ? 0.0f : ChainSag * 4.0f * t * (1.0f - t));
     }
 
     void DrawChain(const Chain& chain, float pulse)
@@ -476,6 +481,36 @@ namespace Petrify
         if (g_log) g_log("Cinematicas: cadena de %u a %u.", caster, target);
     }
 
+    void OnPointChainPacket(const BYTE* packet)
+    {
+        if (!g_installed)
+        {
+            return;
+        }
+
+        const WORD target = static_cast<WORD>((packet[4] << 8 | packet[5]) & IdMask);
+        const float x = packet[6] * 100.0f, y = packet[7] * 100.0f;
+        g_map = *CurrentMap;
+        for (Chain& chain : g_chains)
+        {
+            if (chain.fromPoint && chain.target == target && chain.point[0] == x && chain.point[1] == y)
+            {
+                chain.seen = GetTickCount();
+                return;
+            }
+        }
+
+        Chain chain{};
+        chain.caster = NoCaster;
+        chain.target = target;
+        chain.fromPoint = true;
+        chain.point[0] = x;
+        chain.point[1] = y;
+        chain.seen = GetTickCount();
+        g_chains.push_back(chain);
+        if (g_log) g_log("Cinematicas: cadena de (%u, %u) a %u.", packet[6], packet[7], target);
+    }
+
     void Clear()
     {
         g_chains.clear();
@@ -509,7 +544,17 @@ namespace Petrify
                     continue;
                 }
 
-                chain.placed = PositionOf(chain.caster, chain.from) && PositionOf(chain.target, chain.to);
+                if (chain.fromPoint)
+                {
+                    chain.placed = PositionOf(chain.target, chain.to);
+                    chain.from[0] = chain.point[0];
+                    chain.from[1] = chain.point[1];
+                    chain.from[2] = chain.to[2];
+                }
+                else
+                {
+                    chain.placed = PositionOf(chain.caster, chain.from) && PositionOf(chain.target, chain.to);
+                }
             }
 
             for (Stone& stone : g_stones)
