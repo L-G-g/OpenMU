@@ -41,4 +41,22 @@ public interface IStorySceneViewPlugIn : IViewPlugIn
     /// <param name="actor">The actor.</param>
     /// <returns>The task.</returns>
     ValueTask ShowActorRunsAsync(IIdentifiable actor);
+
+    /// <summary>
+    /// Shows the chains of light of the Illusion Temple (its skill "Spell of Restriction"), which an actor casts at another
+    /// one. The client of the original game shows them in any map.
+    /// </summary>
+    /// <param name="caster">The actor who casts the chains.</param>
+    /// <param name="target">The actor who is bound.</param>
+    /// <returns>The task.</returns>
+    ValueTask ShowChainsAsync(IIdentifiable caster, IIdentifiable target);
+
+    /// <summary>
+    /// Tells the client that an actor turns into stone (cinematicas.dll): it keeps its pose and gets the texture of
+    /// stone, until the memory ends.
+    /// </summary>
+    /// <param name="actor">The actor.</param>
+    /// <param name="seconds">How long the change takes until the actor is all stone.</param>
+    /// <returns>The task.</returns>
+    ValueTask ShowPetrifiedAsync(IIdentifiable actor, float seconds);
 }

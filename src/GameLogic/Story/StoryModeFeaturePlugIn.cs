@@ -821,7 +821,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
     /// <param name="step">The step which is finished when the player saw the last line, or <c>null</c> if the player watches it again.</param>
     private async ValueTask StartMemoryAsync(Player player, NonPlayerCharacter npc, StoryMemory memory, StoryStep? step)
     {
-        var definition = player.GameContext.Configuration.MiniGameDefinitions.FirstOrDefault(d => d.Type == MiniGameType.StoryScene);
+        var definition = player.GameContext.Configuration.MiniGameDefinitions.FirstOrDefault(d => d.Type == MiniGameType.StoryScene && d.GameLevel == memory.StageLevel);
         if (definition?.Entrance is not { } entrance
             || player.CurrentMiniGame is not null || player.DuelRoom is not null || !player.IsAlive
             || player.PlayerState.CurrentState != PlayerState.EnteredWorld

@@ -54,6 +54,13 @@ public class StorySceneViewPlugIn : IStorySceneViewPlugIn
     /// </summary>
     internal const byte RunSubCode = 0x33;
 
+    internal const byte PetrifySubCode = 0x34;
+
+    /// <summary>
+    /// The number of the skill "Spell of Restriction" of the Illusion Temple, whose chains of light the client shows.
+    /// </summary>
+    internal const short RestrictionSkillNumber = 211;
+
     private const int HeaderLength = 9;
     private const int MaximumTitleLength = 30;
     private const int MaximumNoteLength = 90;
@@ -130,6 +137,62 @@ public class StorySceneViewPlugIn : IStorySceneViewPlugIn
             span[3] = RunSubCode;
             BinaryPrimitives.WriteUInt16BigEndian(span[4..], id);
             return 6;
+        }
+
+        await connection.SendAsync(Write).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ShowChainsAsync(MUnique.OpenMU.GameLogic.IIdentifiable caster, MUnique.OpenMU.GameLogic.IIdentifiable target)
+    {
+        if (this._player.Connection is not { } connection)
+        {
+            return;
+        }
+
+        var casterId = caster.GetId(this._player);
+        var targetId = target.GetId(this._player);
+
+        int Write()
+        {
+            // C1 BF 02 (IllusionTempleSkillUsageResult): result, skill (big endian), caster and target (little endian).
+            var span = connection.Output.GetSpan(11)[..11];
+            span[0] = 0xC1;
+            span[1] = 11;
+            span[2] = 0xBF;
+            span[3] = 0x02;
+            span[4] = 1;
+            BinaryPrimitives.WriteInt16BigEndian(span[5..], RestrictionSkillNumber);
+            BinaryPrimitives.WriteUInt16LittleEndian(span[7..], casterId);
+            BinaryPrimitives.WriteUInt16LittleEndian(span[9..], targetId);
+            return 11;
+        }
+
+        await connection.SendAsync(Write).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ShowPetrifiedAsync(MUnique.OpenMU.GameLogic.IIdentifiable actor, float seconds)
+    {
+        if (this._player.Connection is not { } connection)
+        {
+            return;
+        }
+
+        var id = actor.GetId(this._player);
+        var tenths = (ushort)Math.Clamp(Math.Round(seconds * 10), 0, ushort.MaxValue);
+
+        int Write()
+        {
+            // C1 08 FF 34 [object, big endian] [tenths of a second until it's all stone, big endian]
+            var span = connection.Output.GetSpan(8)[..8];
+            span[0] = 0xC1;
+            span[1] = 8;
+            span[2] = Code;
+            span[3] = PetrifySubCode;
+            BinaryPrimitives.WriteUInt16BigEndian(span[4..], id);
+            BinaryPrimitives.WriteUInt16BigEndian(span[6..], tenths);
+            return 8;
         }
 
         await connection.SendAsync(Write).ConfigureAwait(false);

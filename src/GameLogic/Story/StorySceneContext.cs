@@ -58,9 +58,21 @@ public sealed class StorySceneContext : MiniGameContext
     /// </summary>
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(4);
 
+    /// <summary>
+    /// The interval in which the chains of light (<see cref="StoryMemoryCueKind.Chain"/>) are cast again.
+    /// </summary>
+    private static readonly TimeSpan ChainInterval = TimeSpan.FromSeconds(2.5);
+
+    /// <summary>
+    /// The time of a step of a monster actor which walks (the shadows walk slowly).
+    /// </summary>
+    private static readonly TimeSpan MonsterStepTime = TimeSpan.FromMilliseconds(600);
+
     private readonly ConcurrentDictionary<int, RivalPlayer> _actors = new();
     private readonly ConcurrentDictionary<int, NonPlayerCharacter> _npcs = new();
     private readonly ConcurrentDictionary<int, byte> _heldAnimations = new();
+    private readonly ConcurrentDictionary<int, CancellationTokenSource> _chains = new();
+    private readonly ConcurrentDictionary<int, float> _petrified = new();
     private readonly CancellationTokenSource _cts = new();
     private StoryMemory _memory = StoryMemory.Sacrifice;
     private Func<Player, ValueTask>? _returnAsync;
@@ -311,6 +323,18 @@ public sealed class StorySceneContext : MiniGameContext
     /// <returns>The task.</returns>
     internal async ValueTask PlayCueAsync(StoryMemoryCue cue)
     {
+        if (this._npcs.TryGetValue(cue.Actor, out var npc))
+        {
+            await this.PlayNpcCueAsync(cue, npc).ConfigureAwait(false);
+            return;
+        }
+
+        if (cue.Kind == StoryMemoryCueKind.Unchain)
+        {
+            this.StopChain(cue.Actor);
+            return;
+        }
+
         if (!this._actors.TryGetValue(cue.Actor, out var actor) || actor.CurrentMap != this.Map)
         {
             return;
@@ -318,6 +342,17 @@ public sealed class StorySceneContext : MiniGameContext
 
         switch (cue.Kind)
         {
+            case StoryMemoryCueKind.Cast:
+                await this.CastAsync(actor, cue).ConfigureAwait(false);
+                break;
+            case StoryMemoryCueKind.Chain:
+                this.StartChain(cue.Actor, cue.TargetActor);
+                break;
+            case StoryMemoryCueKind.Petrify:
+                this.StopChainsAt(cue.Actor);
+                this._petrified[cue.Actor] = Math.Max(cue.Seconds, 0);
+                await this.ShowPetrifiedAsync(actor, cue.Seconds).ConfigureAwait(false);
+                break;
             case StoryMemoryCueKind.Animate:
                 if (cue.Holds)
                 {
@@ -364,6 +399,182 @@ public sealed class StorySceneContext : MiniGameContext
                 break;
             default:
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Gets the object of an actor on the stage: its character or its NPC.
+    /// </summary>
+    private ILocateable? GetActorObject(int index)
+    {
+        if (this._actors.TryGetValue(index, out var actor) && actor.CurrentMap == this.Map)
+        {
+            return actor;
+        }
+
+        return this._npcs.TryGetValue(index, out var npc) ? npc : null;
+    }
+
+    private async ValueTask CastAsync(RivalPlayer actor, StoryMemoryCue cue)
+    {
+        if (this.GameContext.Configuration.Skills.FirstOrDefault(s => s.Number == cue.Skill) is not { } skill)
+        {
+            return;
+        }
+
+        var target = this.GetActorObject(cue.TargetActor) as IAttackable;
+        if (target is not null)
+        {
+            actor.Rotation = actor.Position.GetDirectionTo(target.Position);
+        }
+
+        await actor.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(p => p.ShowSkillAnimationAsync(actor, target, skill, true), false).ConfigureAwait(false);
+    }
+
+    private void StartChain(int caster, int target)
+    {
+        this.StopChain(caster);
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(this._cts.Token);
+        if (!this._chains.TryAdd(caster, cts))
+        {
+            cts.Dispose();
+            return;
+        }
+
+        _ = Task.Run(() => this.ChainAsync(caster, target, cts.Token));
+    }
+
+    private void StopChain(int caster)
+    {
+        if (this._chains.TryRemove(caster, out var cts))
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private void StopChainsAt(int target)
+    {
+        foreach (var cue in this._memory.Cues ?? [])
+        {
+            if (cue.Kind == StoryMemoryCueKind.Chain && cue.TargetActor == target)
+            {
+                this.StopChain(cue.Actor);
+            }
+        }
+    }
+
+    private async Task ChainAsync(int caster, int target, CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                if (this._owner is { } owner
+                    && this.GetActorObject(caster) is IIdentifiable casterObject
+                    && this.GetActorObject(target) is IIdentifiable targetObject)
+                {
+                    await owner.InvokeViewPlugInAsync<IStorySceneViewPlugIn>(p => p.ShowChainsAsync(casterObject, targetObject)).ConfigureAwait(false);
+                }
+
+                await Task.Delay(ChainInterval, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The chains are over.
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "{context}: Error while casting the chains.", this);
+        }
+    }
+
+    private async ValueTask ShowPetrifiedAsync(IIdentifiable actor, float seconds)
+    {
+        if (this._owner is { } owner)
+        {
+            await owner.InvokeViewPlugInAsync<IStorySceneViewPlugIn>(p => p.ShowPetrifiedAsync(actor, seconds)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Lets an NPC actor play a cue: only monsters walk (see <see cref="StoryMemoryActor.NpcNumber"/>).
+    /// </summary>
+    private async ValueTask PlayNpcCueAsync(StoryMemoryCue cue, NonPlayerCharacter npc)
+    {
+        if (npc.CurrentMap != this.Map)
+        {
+            return;
+        }
+
+        switch (cue.Kind)
+        {
+            case StoryMemoryCueKind.Turn when cue.Target is { } target:
+                npc.Rotation = npc.Position.GetDirectionTo(target);
+                break;
+            case StoryMemoryCueKind.Walk when cue.Target is { } target && npc is Monster monster:
+                await WalkMonsterAsync(monster, target).ConfigureAwait(false);
+                break;
+            case StoryMemoryCueKind.Leave when cue.Target is { } target && npc is Monster monster:
+                var steps = await WalkMonsterAsync(monster, target).ConfigureAwait(false);
+                _ = Task.Run(() => this.RemoveNpcWhenArrivedAsync(cue.Actor, npc, (MonsterStepTime * steps) + TimeSpan.FromMilliseconds(200), this._cts.Token));
+                break;
+            default:
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Lets a monster walk the straight line to a target (also out of a pit, which isn't walkable): at most 15 steps.
+    /// </summary>
+    /// <returns>The number of steps.</returns>
+    private static async ValueTask<int> WalkMonsterAsync(Monster monster, Point target)
+    {
+        const int maximumSteps = 15;
+        var steps = new List<WalkingStep>();
+        var position = monster.Position;
+        while (position != target && steps.Count < maximumSteps)
+        {
+            var next = new Point(
+                (byte)(position.X + Math.Sign(target.X - position.X)),
+                (byte)(position.Y + Math.Sign(target.Y - position.Y)));
+            steps.Add(new WalkingStep(position, next, position.GetDirectionTo(next)));
+            position = next;
+        }
+
+        if (steps.Count > 0)
+        {
+            await monster.WalkToAsync(position, steps.ToArray()).ConfigureAwait(false);
+        }
+
+        return steps.Count;
+    }
+
+    private async Task RemoveNpcWhenArrivedAsync(int index, NonPlayerCharacter npc, TimeSpan walkTime, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(walkTime < LeaveTimeout ? walkTime : LeaveTimeout, cancellationToken).ConfigureAwait(false);
+            if (this._npcs.TryRemove(new KeyValuePair<int, NonPlayerCharacter>(index, npc)))
+            {
+                try
+                {
+                    await this.Map.RemoveAsync(npc).ConfigureAwait(false);
+                }
+                finally
+                {
+                    await npc.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The stage is closed; the NPC is removed there.
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "{context}: Error while an NPC left the stage.", this);
         }
     }
 
@@ -468,7 +679,20 @@ public sealed class StorySceneContext : MiniGameContext
             Direction = definition.Spot.GetDirectionTo(definition.LooksAt),
             Quantity = 1,
         };
-        var npc = new NonPlayerCharacter(area, look, this.Map);
+        NonPlayerCharacter npc;
+        if (look.ObjectKind == NpcObjectKind.Monster)
+        {
+            // A monster which can walk (for example out of a pit), but doesn't attack: it has no intelligence.
+            var intelligence = new NullMonsterIntelligence();
+            var monster = new Monster(area, look, this.Map, NullDropGenerator.Instance, intelligence, this.GameContext.PlugInManager, this.GameContext.PathFinderPool);
+            intelligence.Npc = monster;
+            npc = monster;
+        }
+        else
+        {
+            npc = new NonPlayerCharacter(area, look, this.Map);
+        }
+
         if (!this._npcs.TryAdd(index, npc))
         {
             await npc.DisposeAsync().ConfigureAwait(false);
@@ -477,12 +701,13 @@ public sealed class StorySceneContext : MiniGameContext
 
         npc.Initialize();
         await this.Map.AddAsync(npc).ConfigureAwait(false);
+        npc.OnSpawn();
     }
 
     /// <summary>
     /// Gets the index of the character of an actor among the characters of the memory: the NPCs need none.
     /// </summary>
-    private int GetCharacterIndex(int index) => this._memory.Actors.Take(index).Count(a => !a.IsNpc);
+    private int GetCharacterIndex(int index) => this._memory.Actors.Take(index).Count(a => a.IsCharacter);
 
     private async Task RunAsync(Player owner, CancellationToken cancellationToken)
     {
@@ -529,7 +754,7 @@ public sealed class StorySceneContext : MiniGameContext
     private ValueTask<string?> GetOrCreateCharacterAsync(Player owner, int index)
     {
         var definition = this._memory.Actors[index];
-        if (definition.IsNpc)
+        if (!definition.IsCharacter)
         {
             return ValueTask.FromResult<string?>(null);
         }
@@ -540,6 +765,11 @@ public sealed class StorySceneContext : MiniGameContext
     private async ValueTask SpawnActorAsync(Player owner, int index, CancellationToken cancellationToken)
     {
         var definition = this._memory.Actors[index];
+        if (definition.IsVoice)
+        {
+            return;
+        }
+
         if (definition.IsNpc)
         {
             await this.SpawnNpcAsync(index).ConfigureAwait(false);
@@ -613,6 +843,12 @@ public sealed class StorySceneContext : MiniGameContext
         {
             actor.Pose = CharacterPose.Sitting;
             await ShowAnimationAsync(actor, SitAnimation).ConfigureAwait(false);
+        }
+
+        if (this._petrified.TryGetValue(index, out var seconds))
+        {
+            // The client keeps the stone; a new one (for example after the actor came into view again) gets it again.
+            await this.ShowPetrifiedAsync(actor, seconds).ConfigureAwait(false);
         }
     }
 }

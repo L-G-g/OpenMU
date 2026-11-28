@@ -74,6 +74,11 @@ public static class StoryScript
     public const int SecondMemory = 9;
 
     /// <summary>
+    /// The number of the step of the third memory (the first seal), which the seer of Kalima 3 shows.
+    /// </summary>
+    public const int ThirdMemory = 10;
+
+    /// <summary>
     /// The number of the last step of the first part, in which Lumen opens the old world.
     /// </summary>
     public const int EndOfFirstPart = OldWorld;
@@ -224,6 +229,17 @@ public static class StoryScript
             "Viste el segundo recuerdo de Kalima.",
             StoryMemory.Wedding,
             2),
+        new(
+            ThirdMemory,
+            "Recuerdos de Kalima III",
+            StoryActor.Seer,
+            StoryStepKind.Memory,
+            "Ver el recuerdo",
+            _ => StoryMemory.SealSeerText,
+            "Las piedras de este nivel todavía no me hablan de ti. Vuelve cuando estés listo.",
+            "Viste el tercer recuerdo de Kalima.",
+            StoryMemory.Seal,
+            3),
     ];
 
     /// <summary>
