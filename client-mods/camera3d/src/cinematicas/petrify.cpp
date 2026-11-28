@@ -79,7 +79,7 @@ namespace
     constexpr DWORD ChainTimeout = 3500;    // sin repeticion en este tiempo, la cadena se va
     constexpr float CasterHeight = 130.0f, TargetHeight = 110.0f, ChainSag = 45.0f;
     constexpr float LinkLength = 24.0f, LinkWidth = 11.0f;
-    constexpr float PointHeight = 20.0f;    // las cadenas desde el piso salen apenas por encima (de la lava)
+    constexpr float PointHeight = 95.0f;    // las cadenas desde el piso salen por encima del borde de las fosas
     constexpr WORD NoCaster = 0xFFFF;
 
     struct Chain
