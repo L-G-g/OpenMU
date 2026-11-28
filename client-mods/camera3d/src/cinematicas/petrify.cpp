@@ -196,6 +196,23 @@ namespace
         point[2] += start + (TargetHeight - start) * t - (chain.fromPoint ? 0.0f : ChainSag * 4.0f * t * (1.0f - t));
     }
 
+    // Las cadenas desde el piso salen de la lava sin prueba de profundidad (se ven a traves del borde de la fosa) y la
+    // recuperan en el ultimo tramo, para clavarse en el actor en vez de pasar por delante.
+    constexpr int DepthStep = 15;                     // de 24: desde el 62 % del largo
+    constexpr float DepthFrom = DepthStep / 24.0f;
+
+    void DepthFor(const Chain& chain, float t)
+    {
+        if (!chain.fromPoint || t >= DepthFrom)
+        {
+            glEnable(GL_DEPTH_TEST);
+        }
+        else
+        {
+            glDisable(GL_DEPTH_TEST);
+        }
+    }
+
     void DrawChain(const Chain& chain, float pulse)
     {
         float a[3], b[3];
@@ -213,12 +230,20 @@ namespace
         {
             glLineWidth(widths[pass]);
             glColor4f(0.6f, 0.4f, 1.0f, alphas[pass]);
+            DepthFor(chain, 0.0f);
             glBegin(GL_LINE_STRIP);
             for (int i = 0; i <= 24; i++)
             {
                 float point[3];
                 ChainPoint(chain, i / 24.0f, point);
                 glVertex3fv(point);
+                if (chain.fromPoint && i == DepthStep)
+                {
+                    glEnd();
+                    DepthFor(chain, 1.0f);
+                    glBegin(GL_LINE_STRIP);
+                    glVertex3fv(point);
+                }
             }
 
             glEnd();
@@ -231,6 +256,7 @@ namespace
         {
             const float t0 = static_cast<float>(k) / links, t1 = static_cast<float>(k + 1) / links;
             float p0[3], p1[3], center[3], axis[3];
+            DepthFor(chain, t0);
             ChainPoint(chain, t0, p0);
             ChainPoint(chain, t1, p1);
             for (int i = 0; i < 3; i++)
@@ -277,11 +303,6 @@ namespace
         {
             if (chain.placed && now - chain.seen <= ChainTimeout)
             {
-                if (chain.fromPoint)
-                {
-                    glDisable(GL_DEPTH_TEST);
-                }
-
                 DrawChain(chain, pulse);
                 glEnable(GL_DEPTH_TEST);
             }
