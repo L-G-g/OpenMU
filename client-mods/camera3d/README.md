@@ -725,6 +725,8 @@ Enabled=1               ; 0: no se carga cinematicas.dll
 Frontal=1               ; escenas de la historia: la cámara se pone de frente al NPC, sin importar desde dónde se habló
 FrontAngle=0            ; grados que se suman al giro del NPC para esa cámara (por si un modelo mira torcido)
 Music=1                 ; 0: los recuerdos de la historia no cambian la música
+PetrifyTexture=Data\Skill\stone01.OZJ ; textura de la piedra de los actores petrificados
+PetrifyGray=1           ; 1: esa textura se pasa a gris
 ```
 
 El servidor (la misma vista `ShowSpectresViewPlugIn`) marca a los rivales con `C1 06 FD 05 [objeto]` cada
@@ -758,6 +760,18 @@ de la entrada de Atlans y pasa en la sala del trono del castillo de Devias.
   dura el recuerdo el cliente le pone en cada cuadro la zona segura (`+0x0E`) en 0 y el contador de correr (`+0x25`)
   en 40, con lo que `0x0054F710` elige correr; los demás actores caminan. La lista se vacía con cada recuerdo nuevo y
   al terminar la escena.
+- `C1 08 FF 34 [id alto] [id bajo] [décimas alto] [décimas bajo]`: ese actor se vuelve piedra en ese tiempo (el
+  tercer recuerdo, el primer sello, petrifica a Mephis). `src/cinematicas/petrify.cpp` engancha `BMD::RenderBody`
+  (`0x005494C0`, trampolín con sus 6 primeros bytes) y reescribe `BindTexture` (`0x00635CF0`, mismo comportamiento):
+  las piezas cuyo origen (`BMD +0x6C`) está a menos de 80 unidades del actor se dibujan sin los pasos de brillo y cromo,
+  con la luz del modelo (`BMD +0x48`) en gris y la textura de `PetrifyTexture`; mientras se convierte, la piedra se
+  dibuja encima con alfa creciente. El cuadro de la animación (`OBJECT +0x8C`) queda fijo. Se borra al terminar la
+  escena o al cambiar de mapa.
+- `C1 0B BF 02` (resultado de la skill 211 de Illusion Temple, las cadenas): el juego solo las dibuja dentro del templo,
+  así que fuera de él `petrify.cpp` dibuja una cadena de eslabones grises con brillo violeta del lanzador al objetivo
+  mientras el servidor la repita (cada 2,5 s). `C1 08 FF 35 [id alto] [id bajo] [x] [y]` hace lo mismo desde el punto
+  del piso `x * 100`, `y * 100` (en el primer sello, una cadena desde cada fosa hasta Mephis). Las cadenas de un actor
+  se van cuando se vuelve piedra.
 - El sonido de fondo es un archivo del cliente (un .wav PCM; el primer recuerdo usa `Data\Sound\RecuerdoSacrificio.wav`,
   que no es del cliente original: va con el cliente de PeroniaMU y sin él la escena queda sin música) y suena con `PlaySound` en vez de la música del mapa: mientras dura, la tabla de mp3 del juego
   (`0x00E609F0`) apunta a un nombre que no existe y ese nombre queda como el que suena (`0x00E8C2A8`), así el juego no
@@ -859,7 +873,7 @@ cl /nologo /O2 /EHsc /LD /MT src\resets\resets.cpp user32.lib
 cl /nologo /O2 /EHsc /LD /MT src\stacks\stacks.cpp user32.lib
 cl /nologo /O2 /EHsc /LD /MT src\loot\loot.cpp user32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\espectros\espectros.cpp user32.lib opengl32.lib
-cl /nologo /O2 /EHsc /LD /MT src\cinematicas\cinematicas.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib winmm.lib
+cl /nologo /O2 /EHsc /LD /MT src\cinematicas\cinematicas.cpp src\cinematicas\petrify.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib winmm.lib
 cl /nologo /O2 /EHsc /LD /MT src\tabmap\tabmap.cpp user32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\flight\flight.cpp user32.lib
 cl /nologo /O2 /EHsc /LD /MT src\resetbutton\resetbutton.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib

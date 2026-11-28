@@ -52,6 +52,12 @@ public class StoryConfiguration
     public int SecondMemoryMinimumResets { get; set; } = 30;
 
     /// <summary>
+    /// Gets or sets the minimum resets of step 10, in which the seer of Kalima 3 shows the third memory.
+    /// </summary>
+    [Display(Name = "Step 10 (seer of Kalima 3, third memory): minimum resets", Description = "The minimum resets to watch the third memory (the first seal, in the Lost Tower) with the seer at the entrance of Kalima 3. The seers of the deeper levels of Kalima show it too.")]
+    public int ThirdMemoryMinimumResets { get; set; } = 75;
+
+    /// <summary>
     /// Gets or sets a value indicating whether the story and the skill quests are one questline.
     /// </summary>
     [Display(Name = "One questline with the skill quests", Description = "If enabled, the steps of the story and the tiers of the skill quests are one line of missions: each one starts only when the ones before it are done. The order comes from the requirements (resets above, level and resets of the skill quests, the maps of their monsters, the first class change). Game masters see it with /historia orden.")]
@@ -166,6 +172,7 @@ public class StoryConfiguration
         StoryScript.OldWorld => this.OldWorldMinimumResets,
         StoryScript.FirstMemory => this.FirstMemoryMinimumResets,
         StoryScript.SecondMemory => this.SecondMemoryMinimumResets,
+        StoryScript.ThirdMemory => this.ThirdMemoryMinimumResets,
         _ => 0,
     };
 

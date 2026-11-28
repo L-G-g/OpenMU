@@ -821,7 +821,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
     /// <param name="step">The step which is finished when the player saw the last line, or <c>null</c> if the player watches it again.</param>
     private async ValueTask StartMemoryAsync(Player player, NonPlayerCharacter npc, StoryMemory memory, StoryStep? step)
     {
-        var definition = player.GameContext.Configuration.MiniGameDefinitions.FirstOrDefault(d => d.Type == MiniGameType.StoryScene);
+        var definition = player.GameContext.Configuration.MiniGameDefinitions.FirstOrDefault(d => d.Type == MiniGameType.StoryScene && d.GameLevel == memory.StageLevel);
         if (definition?.Entrance is not { } entrance
             || player.CurrentMiniGame is not null || player.DuelRoom is not null || !player.IsAlive
             || player.PlayerState.CurrentState != PlayerState.EnteredWorld
@@ -831,7 +831,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             return;
         }
 
-        var returnPosition = player.Position;
+        var returnPosition = GetReturnPosition(player, npc);
         var returnGate = new ExitGate
         {
             Map = returnMap,
@@ -864,6 +864,40 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         player.InvulnerableUntilUtc = DateTime.UtcNow.Add(definition.GameDuration + TimeSpan.FromMinutes(1));
         await player.InvokeViewPlugInAsync<IStorySceneViewPlugIn>(p => p.ShowCurtainAsync()).ConfigureAwait(false);
         await player.WarpToAsync(entrance).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Gets where the player comes back to after a memory: where he stood, but not right next to the seer (the client
+    /// walks to the NPC before it talks, and the player would come back on top of it): a few steps away from it, if
+    /// there is a walkable spot there.
+    /// </summary>
+    private static Pathfinding.Point GetReturnPosition(Player player, NonPlayerCharacter npc)
+    {
+        const int minimumDistance = 3;
+        var position = player.Position;
+        if (player.CurrentMap?.Terrain is not { } terrain || position.EuclideanDistanceTo(npc.Position) >= minimumDistance)
+        {
+            return position;
+        }
+
+        var dx = Math.Sign(position.X - npc.Position.X);
+        var dy = Math.Sign(position.Y - npc.Position.Y);
+        if (dx == 0 && dy == 0)
+        {
+            dy = 1;
+        }
+
+        for (var distance = minimumDistance + 1; distance >= minimumDistance - 1; distance--)
+        {
+            var x = npc.Position.X + (dx * distance);
+            var y = npc.Position.Y + (dy * distance);
+            if (x is >= 0 and <= byte.MaxValue && y is >= 0 and <= byte.MaxValue && terrain.WalkMap[x, y])
+            {
+                return new Pathfinding.Point((byte)x, (byte)y);
+            }
+        }
+
+        return position;
     }
 
     private static async ValueTask ReturnToStrangerAsync(Player player, Pathfinding.Point strangerPosition)

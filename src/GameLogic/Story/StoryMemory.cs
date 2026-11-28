@@ -22,7 +22,8 @@ using MUnique.OpenMU.Pathfinding;
 /// <param name="WalksTo">Where the actor walks to after it appeared, or <c>null</c>.</param>
 /// <param name="NpcNumber">If above 0, the actor is an NPC with the look of this monster number (for example an NPC of a town)
 /// instead of a character; then <paramref name="Kind"/>, <paramref name="ItemLevel"/> and <paramref name="Equipment"/> don't matter,
-/// and the NPC doesn't move.</param>
+/// and the NPC doesn't move, unless it's a monster (it can walk and leave with the cues).</param>
+/// <param name="IsVoice">If set to <c>true</c>, the actor is only a voice: it says lines, but it never appears on the stage.</param>
 public sealed record StoryMemoryActor(
     string Name,
     string Title,
@@ -34,12 +35,18 @@ public sealed record StoryMemoryActor(
     bool IsSitting = false,
     int EntersAtLine = 0,
     Point? WalksTo = null,
-    short NpcNumber = 0)
+    short NpcNumber = 0,
+    bool IsVoice = false)
 {
     /// <summary>
     /// Gets a value indicating whether the actor is an NPC, see <see cref="NpcNumber"/>.
     /// </summary>
     public bool IsNpc => this.NpcNumber > 0;
+
+    /// <summary>
+    /// Gets a value indicating whether the actor is a character with class and equipment.
+    /// </summary>
+    public bool IsCharacter => !this.IsNpc && !this.IsVoice;
 }
 
 /// <summary>
@@ -82,6 +89,37 @@ public enum StoryMemoryCueKind
     /// The actor walks to <see cref="StoryMemoryCue.Target"/> and disappears there, for example through a door.
     /// </summary>
     Leave,
+
+    /// <summary>
+    /// The actor casts the skill <see cref="StoryMemoryCue.Skill"/> towards <see cref="StoryMemoryCue.TargetActor"/>: the
+    /// clients show its animation, nobody gets hurt.
+    /// </summary>
+    Cast,
+
+    /// <summary>
+    /// The actor binds <see cref="StoryMemoryCue.TargetActor"/> with the chains of light of the Illusion Temple (its skill
+    /// "Spell of Restriction"); the chains are cast again every few seconds until an <see cref="Unchain"/> or a
+    /// <see cref="Petrify"/> of the target.
+    /// </summary>
+    Chain,
+
+    /// <summary>
+    /// A chain (drawn by cinematicas.dll) binds the actor to a point of the floor (<see cref="StoryMemoryCue.Target"/>,
+    /// the corner between four tiles), <see cref="StoryMemoryCue.Seconds"/> after the line is shown, until a
+    /// <see cref="Petrify"/> of the actor.
+    /// </summary>
+    ChainToPoint,
+
+    /// <summary>
+    /// The chains of the actor (see <see cref="Chain"/>) aren't cast again.
+    /// </summary>
+    Unchain,
+
+    /// <summary>
+    /// The actor turns into stone (cinematicas.dll): it keeps its pose, and its body gets the texture of stone in
+    /// <see cref="StoryMemoryCue.Seconds"/>.
+    /// </summary>
+    Petrify,
 }
 
 /// <summary>
@@ -93,7 +131,10 @@ public enum StoryMemoryCueKind
 /// <param name="Target">Where the actor walks to (<see cref="StoryMemoryCueKind.Walk"/>, <see cref="StoryMemoryCueKind.Leave"/>) or looks at (<see cref="StoryMemoryCueKind.Turn"/>).</param>
 /// <param name="Animation">The animation, for <see cref="StoryMemoryCueKind.Animate"/>.</param>
 /// <param name="Holds">If set to <c>true</c>, the <paramref name="Animation"/> is a pose which the actor keeps until the next cue.</param>
-public sealed record StoryMemoryCue(int Line, int Actor, StoryMemoryCueKind Kind, Point? Target = null, byte Animation = 0, bool Holds = false);
+/// <param name="TargetActor">The index of the actor at which a <see cref="StoryMemoryCueKind.Cast"/> or a <see cref="StoryMemoryCueKind.Chain"/> aims.</param>
+/// <param name="Skill">The number of the skill of a <see cref="StoryMemoryCueKind.Cast"/>.</param>
+/// <param name="Seconds">How long a <see cref="StoryMemoryCueKind.Petrify"/> takes until the actor is all stone, or how long after the line a <see cref="StoryMemoryCueKind.ChainToPoint"/> starts.</param>
+public sealed record StoryMemoryCue(int Line, int Actor, StoryMemoryCueKind Kind, Point? Target = null, byte Animation = 0, bool Holds = false, int TargetActor = -1, short Skill = 0, float Seconds = 3);
 
 /// <summary>
 /// The camera of a <see cref="StoryMemory"/>: it doesn't move, and looks at a point of the map like the camera of the game
@@ -119,6 +160,8 @@ public sealed record StoryMemoryCamera(Point Target, short Height, short Yaw, fl
 /// <param name="EndLabel">The text of the button after the last line.</param>
 /// <param name="Sound">The sound of the client which replaces the music of the map during the memory (a path below the folder of the client), or <c>null</c>.</param>
 /// <param name="Cues">What the actors do at the lines, or <c>null</c>.</param>
+/// <param name="StageLevel">The game level of the definition of the stage (a mini game of the type
+/// <see cref="MiniGameType.StoryScene"/>): 1 is the instance of Devias, 2 the one of the Lost Tower.</param>
 public sealed record StoryMemory(
     string Title,
     Point ViewerSpot,
@@ -127,7 +170,8 @@ public sealed record StoryMemory(
     IReadOnlyList<StoryMemoryLine> Lines,
     string EndLabel,
     string? Sound = null,
-    IReadOnlyList<StoryMemoryCue>? Cues = null)
+    IReadOnlyList<StoryMemoryCue>? Cues = null,
+    byte StageLevel = 1)
 {
     /// <summary>
     /// The name of the NPC at the entrance of each level of Kalima which shows the memories.
@@ -143,6 +187,13 @@ public sealed record StoryMemory(
     private const int Etramu = 1;
     private const int Mephis = 2;
 
+    private const int SealMephis = 0;
+    private const int SealEtramu = 1;
+    private const int SealMuren = 2;
+    private const int FirstMage = 3;
+    private const int Secneum = 7;
+    private const int FirstShadow = 8;
+
     private const int WeddingEntrance = 6;
     private const int Groom = 0;
     private const int Bride = 1;
@@ -151,6 +202,16 @@ public sealed record StoryMemory(
     private const int Ilsa = 4;
     private const int Kreol = 5;
     private const int Bishop = 6;
+
+    /// <summary>
+    /// The number of the map of the <see cref="Seal"/>: the Lost Tower.
+    /// </summary>
+    public const short SealMapNumber = 4;
+
+    /// <summary>
+    /// The game level of the stage of the <see cref="Seal"/> (the instance of the Lost Tower).
+    /// </summary>
+    public const byte SealStageLevel = 2;
 
     /// <summary>
     /// The numbers of the maps of Kalima 1 to 7: the seer stands at the entrance of each level, and the memory of a step
@@ -174,6 +235,15 @@ public sealed record StoryMemory(
     [
         "Bajaste un nivel más, y las piedras hablan de algo más viejo todavía. Antes del trono y del sacrificio hubo una iglesia en Devias, llena de flores, y una promesa que nunca llegó a cumplirse.",
         "Es un recuerdo triste. Pero si quieres entender lo que vino después, tienes que verlo. ¿Te lo muestro?",
+    ];
+
+    /// <summary>
+    /// Gets what the seer says before it shows the <see cref="Seal"/>.
+    /// </summary>
+    public static IReadOnlyList<string> SealSeerText { get; } =
+    [
+        "Las piedras de este nivel están frías, y no por la profundidad. Guardan el recuerdo de un rito en una torre de fuego, la noche en que el Imperio encerró al titán.",
+        "Ahí vas a escuchar un nombre que el Imperio quiso borrar. Mira con atención. ¿Te lo muestro?",
     ];
 
     /// <summary>
@@ -218,6 +288,26 @@ public sealed record StoryMemory(
     public const short BishopLookNumber = 452;
 
     /// <summary>
+    /// The number of the monster whose look the shadows of Secneum in the <see cref="Seal"/> have: the Shadow of the Lost Tower.
+    /// </summary>
+    public const short ShadowLookNumber = 36;
+
+    /// <summary>
+    /// The skill which the mages of the <see cref="Seal"/> cast at Mephis: Aqua Beam.
+    /// </summary>
+    public const short AquaBeamSkill = 12;
+
+    /// <summary>
+    /// The skill which Etramu casts at Mephis when the seal closes: Lightning.
+    /// </summary>
+    public const short LightningSkill = 3;
+
+    /// <summary>
+    /// The animation of a character which stands, which ends a pose.
+    /// </summary>
+    public const byte StandAnimation = 0x7A;
+
+    /// <summary>
     /// Gets the first memory: in the throne room of the castle of Devias, a thousand years ago, Emperor Muren Rexmillon and
     /// the wizard Etramu Renos have run out of ways to contain the titan Secneum, and Mephis offers himself as the sacrifice.
     /// </summary>
@@ -227,7 +317,7 @@ public sealed record StoryMemory(
     /// The camera is turned like in the picture of the request: the dais at the top left, the doors at the bottom right.
     /// </remarks>
     public static StoryMemory Sacrifice { get; } = new(
-        "Hace mil anos, en el castillo de Devias...",
+        "Hace mil años, en el castillo de Devias...",
         new Point(225, 231),
         new StoryMemoryCamera(new Point(226, 232), 165, 60, 48.5f, 1150),
         [
@@ -267,7 +357,7 @@ public sealed record StoryMemory(
     /// 12 / 24..27 with room for the bishop behind it (10..11 / 25..26), the door is at its other end (30 / 24..27).
     /// </remarks>
     public static StoryMemory Wedding { get; } = new(
-        "Hace mil anos, en la iglesia de Devias...",
+        "Hace mil años, en la iglesia de Devias...",
         new Point(20, 21),
         new StoryMemoryCamera(new Point(15, 26), 165, -45, 48.5f, 1350),
         [
@@ -335,4 +425,122 @@ public sealed record StoryMemory(
             new(20, Bride, StoryMemoryCueKind.StandUp),
             new(21, Bride, StoryMemoryCueKind.Leave, new Point(30, 25)),
         ]);
+
+    /// <summary>
+    /// Gets the third memory (shown in Kalima 3): in the hall of the four pits of fire of the Lost Tower, Etramu and four
+    /// mages of the Empire bind Secneum to Mephis with the chains of light, Mephis tells his whole name (Mephis Kundun) and
+    /// turns into stone.
+    /// </summary>
+    /// <remarks>
+    /// The hall (client EncTerrain5.att): four pits at 25..28 / 207..210, 32..35 / 207..210, 25..28 / 214..217 and
+    /// 32..35 / 214..217, around a cross of walkways (29..31 / 206..218 and 21..39 / 211..213) with the middle at 30 / 212.
+    /// The floor is at the height 218. The camera looks to the north, so Etramu and the emperor stand at the left (west).
+    /// </remarks>
+    public static StoryMemory Seal { get; } = new(
+        "Hace mil años, en la Torre Perdida...",
+        new Point(27, 212),
+        new StoryMemoryCamera(new Point(28, 212), 218, 0, 48.5f, 1500),
+        [
+            // Legendary set and Legendary Staff, like in the memory of the sacrifice. He faces Etramu.
+            new StoryMemoryActor("Mephis", "Mephis", SpectreKind.Mage, 13, [(7, 3), (8, 3), (9, 3), (10, 3), (11, 3), (5, 5)], new Point(30, 212), new Point(25, 212)),
+
+            // Venom Mist set and Platina Staff.
+            new StoryMemoryActor("Etramu", "Etramu Renos", SpectreKind.Mage, 13, [(7, 30), (8, 30), (9, 30), (10, 30), (11, 30), (5, 13)], new Point(25, 212), new Point(30, 212)),
+
+            // Glorious set; he only watches, a step behind Etramu.
+            new StoryMemoryActor("Muren", "Emperador Muren", SpectreKind.Lord, 13, [(7, 38), (8, 38), (9, 38), (10, 38), (11, 38)], new Point(24, 213), new Point(30, 212)),
+
+            // The four mages of the Empire, one at each pit: Sphinx set and Gorgon Staff.
+            new StoryMemoryActor("Mago1", "Mago del Imperio", SpectreKind.Mage, 9, [(7, 7), (8, 7), (9, 7), (10, 7), (11, 7), (5, 4)], new Point(29, 209), new Point(30, 212)),
+            new StoryMemoryActor("Mago2", "Mago del Imperio", SpectreKind.Mage, 9, [(7, 7), (8, 7), (9, 7), (10, 7), (11, 7), (5, 4)], new Point(31, 209), new Point(30, 212)),
+            new StoryMemoryActor("Mago3", "Mago del Imperio", SpectreKind.Mage, 9, [(7, 7), (8, 7), (9, 7), (10, 7), (11, 7), (5, 4)], new Point(29, 215), new Point(30, 212)),
+            new StoryMemoryActor("Mago4", "Mago del Imperio", SpectreKind.Mage, 9, [(7, 7), (8, 7), (9, 7), (10, 7), (11, 7), (5, 4)], new Point(31, 215), new Point(30, 212)),
+
+            // The titan has no body of its own: it talks from the pits.
+            new StoryMemoryActor("Secneum", "Secneum", SpectreKind.Mage, 0, [], new Point(30, 212), new Point(30, 212), IsVoice: true),
+
+            // Its shadows rise from the pits (on the lava, next to the mages: the server puts them there after the spawn on
+            // a walkable spot) and go into Mephis.
+            new StoryMemoryActor("Sombra1", "Sombra", SpectreKind.Mage, 0, [], new Point(28, 209), new Point(30, 212), EntersAtLine: 5, NpcNumber: ShadowLookNumber),
+            new StoryMemoryActor("Sombra2", "Sombra", SpectreKind.Mage, 0, [], new Point(32, 209), new Point(30, 212), EntersAtLine: 5, NpcNumber: ShadowLookNumber),
+            new StoryMemoryActor("Sombra3", "Sombra", SpectreKind.Mage, 0, [], new Point(28, 215), new Point(30, 212), EntersAtLine: 5, NpcNumber: ShadowLookNumber),
+            new StoryMemoryActor("Sombra4", "Sombra", SpectreKind.Mage, 0, [], new Point(32, 215), new Point(30, 212), EntersAtLine: 5, NpcNumber: ShadowLookNumber),
+        ],
+        [
+            new(SealEtramu, "Que nadie rompa el círculo. Si una sola fosa se apaga, el titán quedará libre a medias, y eso es peor que no haber empezado."),
+            new(SealMuren, "Etramu, ¿estás seguro de que puede soportarlo?"),
+            new(SealEtramu, "Nadie puede estar seguro de eso, majestad. Pero no existe otro cuerpo en este mundo capaz de contenerlo."),
+            new(SealMephis, "Basta de dudas. Mientras hablamos, el Reino se hunde un poco más. Comienza."),
+            new(SealEtramu, "Magos del Imperio: ¡abran las fosas!"),
+            new(Secneum, "¿Quién se atreve a llamarme desde la superficie...?"),
+            new(Secneum, "Pequeños insectos. Llevo eras durmiendo bajo sus ciudades, y ninguna de sus cadenas me ha detenido jamás."),
+            new(SealEtramu, "Estas cadenas no fueron hechas para detenerte, titán. Fueron hechas para atarte a él."),
+            new(SealMephis, "¡Ngh...! Ven, Secneum. Aquí tienes tu nueva prisión."),
+            new(Secneum, "¿Un humano? ¿Pretendes encerrarme dentro de esa carne débil?"),
+            new(SealMephis, "No soy un humano cualquiera."),
+            new(SealMephis, "Yo, Mephis Kundun, me sacrifico por el Imperio, por esta tierra y por todos los que viven en ella. ¡Que mi cuerpo sea tu tumba!"),
+            new(FirstMage, "¿Kundun...? Maestro Etramu, ¿escuchó ese nombre?"),
+            new(SealEtramu, "¡Concéntrate! Que no se apague tu fosa."),
+            new(Secneum, "¡No...! ¡Esta carne arde! ¡Me ahogo en su voluntad!"),
+            new(SealEtramu, "¡Ahora! ¡Sellen el recipiente, todos juntos!"),
+            new(Secneum, "Recuérdenlo bien... ninguna prisión es eterna. Alguien vendrá por mí... alguien vendrá por él..."),
+            new(SealMephis, "Lemuria... perdóname..."),
+            new(SealEtramu, "Está hecho."),
+            new(SealMuren, "¿Vive?"),
+            new(SealEtramu, "Vive, majestad. Mientras su corazón lata, la piedra lo contendrá. Y mientras la piedra lo contenga, Secneum dormirá."),
+            new(SealMuren, "¿Por cuánto tiempo?"),
+            new(SealEtramu, "Para siempre, si nadie rompe el sello."),
+            new(SealMuren, "Entonces que nadie lo rompa. Lleven la piedra a lo más profundo de esta torre, y que nadie fuera de esta sala sepa lo que pasó hoy."),
+            new(SealEtramu, "Perdóname tú también, viejo amigo. Le di a tu nombre una tumba de piedra."),
+        ],
+        "Volver a Kalima",
+        null,
+        [
+            // "¡Abran las fosas!": the mages cast at Mephis.
+            new(4, FirstMage, StoryMemoryCueKind.Cast, TargetActor: SealMephis, Skill: AquaBeamSkill),
+            new(4, FirstMage + 1, StoryMemoryCueKind.Cast, TargetActor: SealMephis, Skill: AquaBeamSkill),
+            new(4, FirstMage + 2, StoryMemoryCueKind.Cast, TargetActor: SealMephis, Skill: AquaBeamSkill),
+            new(4, FirstMage + 3, StoryMemoryCueKind.Cast, TargetActor: SealMephis, Skill: AquaBeamSkill),
+
+            // Etramu binds Mephis with the chains of light until the seal closes.
+            new(7, SealEtramu, StoryMemoryCueKind.Chain, TargetActor: SealMephis),
+
+            // The shadows go into Mephis: one, another one, and the last two when he tells his name.
+            new(8, FirstShadow, StoryMemoryCueKind.Leave, new Point(29, 212)),
+            new(9, FirstShadow + 1, StoryMemoryCueKind.Leave, new Point(31, 212)),
+            new(11, FirstShadow + 2, StoryMemoryCueKind.Leave, new Point(29, 212)),
+            new(11, FirstShadow + 3, StoryMemoryCueKind.Leave, new Point(31, 212)),
+
+            // Each shadow which goes into Mephis leaves a chain from its pit (the middle of the pit) to him.
+            new(8, SealMephis, StoryMemoryCueKind.ChainToPoint, new Point(27, 209), Seconds: 2),
+            new(9, SealMephis, StoryMemoryCueKind.ChainToPoint, new Point(34, 209), Seconds: 2),
+            new(11, SealMephis, StoryMemoryCueKind.ChainToPoint, new Point(27, 216), Seconds: 2),
+            new(11, SealMephis, StoryMemoryCueKind.ChainToPoint, new Point(34, 216), Seconds: 2),
+
+            // The mage who heard the name looks at Etramu, and back to his pit.
+            new(12, FirstMage, StoryMemoryCueKind.Turn, new Point(25, 212)),
+            new(13, FirstMage, StoryMemoryCueKind.Turn, new Point(30, 212)),
+
+            // Mephis falls on his knees.
+            new(14, SealMephis, StoryMemoryCueKind.Animate, Animation: KneelAnimation, Holds: true),
+
+            // "¡Sellen el recipiente!": all of them cast at Mephis.
+            new(15, SealEtramu, StoryMemoryCueKind.Cast, TargetActor: SealMephis, Skill: LightningSkill),
+            new(15, FirstMage, StoryMemoryCueKind.Cast, TargetActor: SealMephis, Skill: AquaBeamSkill),
+            new(15, FirstMage + 1, StoryMemoryCueKind.Cast, TargetActor: SealMephis, Skill: AquaBeamSkill),
+            new(15, FirstMage + 2, StoryMemoryCueKind.Cast, TargetActor: SealMephis, Skill: AquaBeamSkill),
+            new(15, FirstMage + 3, StoryMemoryCueKind.Cast, TargetActor: SealMephis, Skill: AquaBeamSkill),
+
+            // His last words: the chains go and he turns into stone, on his knees.
+            new(17, SealEtramu, StoryMemoryCueKind.Unchain),
+            new(17, SealMephis, StoryMemoryCueKind.Petrify, Seconds: 4),
+
+            // The mages lower their arms; the emperor leaves to the west.
+            new(18, FirstMage, StoryMemoryCueKind.StandUp),
+            new(18, FirstMage + 1, StoryMemoryCueKind.StandUp),
+            new(18, FirstMage + 2, StoryMemoryCueKind.StandUp),
+            new(18, FirstMage + 3, StoryMemoryCueKind.StandUp),
+            new(23, SealMuren, StoryMemoryCueKind.Leave, new Point(21, 213)),
+        ],
+        SealStageLevel);
 }

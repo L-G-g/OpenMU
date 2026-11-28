@@ -98,4 +98,7 @@ namespace PeroniaUi
     // Texto centrado en el rect, con borde oscuro (despues de EndShapes). size 0: fuente del juego (normal o negrita);
     // si no, Arial negrita de ese alto en coordenadas de 480.
     void ButtonText(const Rect& rect, const char* text, DWORD color, bool bold, bool pressed, float size = 0);
+
+    // Textura de OpenGL de un .OZJ del cliente (gray: en escala de grises); 0 si no se pudo. Llamar desde el dibujo.
+    unsigned int LoadTexture(const char* path, bool gray);
 }
