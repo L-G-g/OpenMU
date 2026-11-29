@@ -14,16 +14,6 @@ using MUnique.OpenMU.GameLogic.Attributes;
 public static class StoryProgress
 {
     /// <summary>
-    /// Determines whether the game configuration has the attributes of the story mode.
-    /// </summary>
-    /// <param name="configuration">The game configuration.</param>
-    /// <returns><c>true</c>, if the story mode can keep the progress of the characters.</returns>
-    public static bool IsAvailable(GameConfiguration configuration)
-        => configuration.Attributes is { } attributes
-           && attributes.Any(a => a.Id == Stats.StoryProgress.Id)
-           && attributes.Any(a => a.Id == Stats.StoryFlags.Id);
-
-    /// <summary>
     /// The number which the memory of the first seal had before the missions of the first act of the second part were
     /// put before it: a character which finished it then has this progress, without <see cref="StoryFlags.SecondPartOrder"/>.
     /// </summary>
@@ -41,6 +31,16 @@ public static class StoryProgress
     /// The highest count of a mission: the attribute is a float, which keeps whole numbers exactly up to 2^24.
     /// </summary>
     private const int MaximumMissionCount = 0xFFFF;
+
+    /// <summary>
+    /// Determines whether the game configuration has the attributes of the story mode.
+    /// </summary>
+    /// <param name="configuration">The game configuration.</param>
+    /// <returns><c>true</c>, if the story mode can keep the progress of the characters.</returns>
+    public static bool IsAvailable(GameConfiguration configuration)
+        => configuration.Attributes is { } attributes
+           && attributes.Any(a => a.Id == Stats.StoryProgress.Id)
+           && attributes.Any(a => a.Id == Stats.StoryFlags.Id);
 
     /// <summary>
     /// Gets the number of the last step which the character finished.

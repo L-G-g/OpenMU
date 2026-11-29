@@ -50,6 +50,11 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
     /// </summary>
     public const short SebinaNumber = 235;
 
+    /// <summary>
+    /// The number of Rhea of Elbeland.
+    /// </summary>
+    public const short RheaNumber = 416;
+
     internal const string PlugInName = "Story mode";
 
     internal const string PlugInDescription = "Lumen, the stranger of Lorencia and Sebina tell the story of the game in first person scenes (cinematicas.dll), with a duel against the stranger. The steps open the maps: Devias, Dungeon, Lost Tower and then the rest. Needs the update 'Story Mode', the plugin 'Skill quests' (marks and tracker of quests.dll) and the spectre hub (duel).";
@@ -111,6 +116,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         {
             LumenNumber => StoryActor.Lumen,
             SebinaNumber => StoryActor.Sebina,
+            RheaNumber => StoryActor.Rhea,
             _ => null,
         };
     }
@@ -169,7 +175,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             await this.AdvanceMissionAsync(
                 player,
                 o => o.Kind == StoryObjectiveKind.KillMonster
-                     && o.Target == designation
+                     && (o.Target is null || o.Target == designation)
                      && (o.MapNumber < 0 || o.MapNumber == mapNumber)).ConfigureAwait(false);
         }
     }
@@ -336,20 +342,25 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
     {
         if (GetActor(npc) is not { } actor
             || this.GetNextStep(player) is not { } step
-            || step.Actor != actor)
+            || player.SelectedCharacter is not { } character
+            || GetCurrentActor(character, step) != actor)
         {
             return SkillQuestMark.None;
         }
 
         if (this.GetMissingRequirement(player, step) is not null)
         {
-            return SkillQuestMark.Locked;
+            return actor == StoryActor.Rhea ? SkillQuestMark.None : SkillQuestMark.Locked;
         }
 
-        if (step.Kind == StoryStepKind.Errand && player.SelectedCharacter is { } character
-            && StoryProgress.GetFlags(character).HasFlag(StoryFlags.MissionAccepted))
+        if (step.Kind == StoryStepKind.Errand)
         {
-            return IsMissionDone(character, step) ? SkillQuestMark.Ready : SkillQuestMark.InProgress;
+            return GetErrandPhase(character, step) switch
+            {
+                ErrandPhase.NotAccepted => SkillQuestMark.Available,
+                ErrandPhase.InProgress => SkillQuestMark.InProgress,
+                _ => SkillQuestMark.Ready,
+            };
         }
 
         // After the duel, the stranger owes the answer.
@@ -382,21 +393,23 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         var missing = this.GetMissingRequirement(player, step);
         lines.Add(new(missing is null ? SkillQuestTextColor.Gold : SkillQuestTextColor.Gray, $"Historia: {step.Chapter}"));
         if (missing is null
-            && step is { Kind: StoryStepKind.Errand, Objective: { } objective }
-            && StoryProgress.GetFlags(character).HasFlag(StoryFlags.MissionAccepted))
+            && step.Kind == StoryStepKind.Errand
+            && GetErrandPhase(character, step) is var phase and not ErrandPhase.NotAccepted)
         {
-            var count = Math.Min(StoryProgress.GetMissionCount(character), objective.Count);
-            if (count < objective.Count)
+            if (step.Objective is { } objective)
             {
-                lines.Add(new(SkillQuestTextColor.White, $"  {objective.ItemName}: {count}/{objective.Count}"));
-                lines.Add(new(SkillQuestTextColor.Gray, $"  {objective.Hint}"));
-            }
-            else
-            {
-                lines.Add(new(SkillQuestTextColor.Green, $"  {objective.ItemName}: {count}/{objective.Count}"));
-                lines.Add(new(SkillQuestTextColor.White, $"  Volvé con {GetActorName(step.Actor, StoryProgress.GetFinishedStep(character), false)} ({GetActorPlace(step)})"));
+                var count = Math.Min(StoryProgress.GetMissionCount(character), objective.Count);
+                lines.Add(new(count < objective.Count ? SkillQuestTextColor.White : SkillQuestTextColor.Green, $"  {objective.ItemName}: {count}/{objective.Count}"));
+                if (phase == ErrandPhase.InProgress)
+                {
+                    lines.Add(new(SkillQuestTextColor.Gray, $"  {objective.Hint}"));
+                    return;
+                }
             }
 
+            var turnInActor = GetCurrentActor(character, step);
+            var verb = phase == ErrandPhase.ReadyToTurnIn && step.DuelAfterTurnIn ? "Batite a duelo con" : turnInActor == step.Actor ? "Volvé con" : "Llevaselo a";
+            lines.Add(new(SkillQuestTextColor.White, $"  {verb} {GetActorName(turnInActor, StoryProgress.GetFinishedStep(character), false)} ({GetActorPlace(step, turnInActor)})"));
             return;
         }
 
@@ -456,7 +469,14 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         }
 
         var step = this.GetNextStep(player);
-        if (onlyNextStep && step?.Actor != actor)
+        var isCurrentActor = step is not null && (GetCurrentActor(character, step) == actor || step.Actor == actor);
+        if ((onlyNextStep || actor == StoryActor.Rhea) && !isCurrentActor)
+        {
+            // Rhea is a merchant and teaches skills: she only talks about the story when it's her turn.
+            return false;
+        }
+
+        if (actor == StoryActor.Rhea && this.GetMissingRequirement(player, step!) is not null)
         {
             return false;
         }
@@ -514,8 +534,19 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         }
 
         if (this.GetNextStep(player) is not { } step
-            || step.Actor != actor
+            || player.SelectedCharacter is not { } stepCharacter
             || this.GetMissingRequirement(player, step) is not null)
+        {
+            return;
+        }
+
+        if (step.Kind == StoryStepKind.Errand)
+        {
+            await this.HandleErrandButtonAsync(player, stepCharacter, npc, actor, step, buttonId).ConfigureAwait(false);
+            return;
+        }
+
+        if (step.Actor != actor)
         {
             return;
         }
@@ -527,15 +558,6 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
                 break;
             case StoryStepKind.Duel when buttonId == StoryButton.DuelId:
                 await this.StartDuelAsync(player, step, npc).ConfigureAwait(false);
-                break;
-            case StoryStepKind.Errand when buttonId == StoryButton.AcceptId:
-                await this.AcceptMissionAsync(player, step).ConfigureAwait(false);
-                break;
-            case StoryStepKind.Errand when buttonId == StoryButton.FinishId
-                                           && player.SelectedCharacter is { } errandCharacter
-                                           && StoryProgress.GetFlags(errandCharacter).HasFlag(StoryFlags.MissionAccepted)
-                                           && IsMissionDone(errandCharacter, step):
-                await this.FinishStepAsync(player, step).ConfigureAwait(false);
                 break;
             default:
                 break;
@@ -723,10 +745,68 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
     }
 
     /// <summary>
-    /// Determines whether a character did what the objective of the mission of a step asks.
+    /// Gets how far a character is with the mission of a step.
     /// </summary>
-    private static bool IsMissionDone(Character character, StoryStep step)
-        => step.Objective is not { } objective || StoryProgress.GetMissionCount(character) >= objective.Count;
+    private static ErrandPhase GetErrandPhase(Character character, StoryStep step)
+    {
+        if (!StoryProgress.GetFlags(character).HasFlag(StoryFlags.MissionAccepted))
+        {
+            return ErrandPhase.NotAccepted;
+        }
+
+        var needed = step.Objective?.Count ?? 0;
+        var count = StoryProgress.GetMissionCount(character);
+        if (count < needed)
+        {
+            return ErrandPhase.InProgress;
+        }
+
+        // After the objective, the count goes one above it when the duel of the mission is won.
+        return step.DuelAfterTurnIn && count > needed ? ErrandPhase.DuelWon : ErrandPhase.ReadyToTurnIn;
+    }
+
+    /// <summary>
+    /// Gets the actor whom the player has to talk to for a step: the one to whom it brings an accepted mission, if that's another one.
+    /// </summary>
+    private static StoryActor GetCurrentActor(Character character, StoryStep step)
+    {
+        return step is { Kind: StoryStepKind.Errand, TurnInActor: { } turnInActor }
+               && GetErrandPhase(character, step) is not ErrandPhase.NotAccepted
+            ? turnInActor
+            : step.Actor;
+    }
+
+    private async ValueTask HandleErrandButtonAsync(Player player, Character character, NonPlayerCharacter npc, StoryActor actor, StoryStep step, byte buttonId)
+    {
+        var phase = GetErrandPhase(character, step);
+        if (phase == ErrandPhase.NotAccepted)
+        {
+            if (actor == step.Actor && buttonId == StoryButton.AcceptId)
+            {
+                await this.AcceptMissionAsync(player, step).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        if (actor != GetCurrentActor(character, step))
+        {
+            return;
+        }
+
+        switch (phase)
+        {
+            case ErrandPhase.ReadyToTurnIn when step.DuelAfterTurnIn && buttonId == StoryButton.DuelId:
+                await this.StartDuelAsync(player, step, npc).ConfigureAwait(false);
+                break;
+            case ErrandPhase.ReadyToTurnIn when !step.DuelAfterTurnIn && buttonId == StoryButton.FinishId:
+            case ErrandPhase.DuelWon when buttonId == StoryButton.FinishId:
+                await this.FinishStepAsync(player, step).ConfigureAwait(false);
+                break;
+            default:
+                break;
+        }
+    }
 
     private async ValueTask AcceptMissionAsync(Player player, StoryStep step)
     {
@@ -751,8 +831,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             || player.SelectedCharacter is not { } character
             || this.GetNextStep(player) is not { Kind: StoryStepKind.Errand, Objective: { } objective } step
             || !matches(objective)
-            || !StoryProgress.GetFlags(character).HasFlag(StoryFlags.MissionAccepted)
-            || IsMissionDone(character, step)
+            || GetErrandPhase(character, step) != ErrandPhase.InProgress
             || this.GetMissingRequirement(player, step) is not null)
         {
             return;
@@ -767,8 +846,9 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         await player.ShowGoldenMessageAsync($"{RemoveAccents(objective.ItemName)}: {count}/{objective.Count}").ConfigureAwait(false);
         if (count >= objective.Count)
         {
-            var actor = GetActorName(step.Actor, StoryProgress.GetFinishedStep(character), false);
-            await player.ShowBlueMessageAsync($"Historia: volve con {actor} ({RemoveAccents(GetActorPlace(step))}).").ConfigureAwait(false);
+            var turnInActor = GetCurrentActor(character, step);
+            var actor = GetActorName(turnInActor, StoryProgress.GetFinishedStep(character), false);
+            await player.ShowBlueMessageAsync($"Historia: volve con {actor} ({RemoveAccents(GetActorPlace(step, turnInActor))}).").ConfigureAwait(false);
         }
 
         await RefreshAsync(player).ConfigureAwait(false);
@@ -790,13 +870,17 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
     {
         StoryActor.Lumen => "Lumen",
         StoryActor.Sebina => "Sebina",
+        StoryActor.Rhea => "Rhea",
         StoryActor.Seer => withArticle ? "la " + StoryMemory.SeerName : StoryMemory.SeerName,
         _ when finishedStep >= StoryScript.Dungeon => StoryScript.StrangerRealName,
         _ => withArticle ? "el " + StoryScript.StrangerName : StoryScript.StrangerName,
     };
 
-    private static string GetActorPlace(StoryStep step) => step.Place ?? step.Actor switch
+    private static string GetActorPlace(StoryStep step) => GetActorPlace(step, step.Actor);
+
+    private static string GetActorPlace(StoryStep step, StoryActor actor) => (actor == step.Actor ? step.Place : null) ?? actor switch
     {
+        StoryActor.Rhea => "Elbeland",
         StoryActor.Sebina => "Devias",
         StoryActor.Seer => $"entrada de Kalima {Math.Max(step.KalimaLevel, 1)}",
         _ => "Lorencia",
@@ -834,6 +918,13 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             return this.CreateSeerScene(player, character, npc, step, title);
         }
 
+        if (step is { Kind: StoryStepKind.Errand } errand
+            && (errand.Actor == actor || GetCurrentActor(character, errand) == actor)
+            && this.GetMissingRequirement(player, errand) is null)
+        {
+            return this.CreateErrandScene(player, character, errand, actor, title);
+        }
+
         if (step is null || step.Actor != actor)
         {
             return new StoryScene(title, StoryScript.Paginate([StoryScript.GetIdleText(actor, finishedStep)]), [new(StoryButton.CloseId, "Cerrar")], null);
@@ -846,11 +937,6 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             return new StoryScene(title, StoryScript.Paginate([text]), [new(StoryButton.CloseId, "Cerrar")], missing);
         }
 
-        if (step.Kind == StoryStepKind.Errand)
-        {
-            return this.CreateErrandScene(player, character, step, title);
-        }
-
         var pages = StoryScript.Paginate(step.Text(CreateTextContext(player, character)));
         IReadOnlyList<StoryButton> buttons = step.Kind == StoryStepKind.Duel
             ? [new(StoryButton.DuelId, step.AcceptLabel), new(StoryButton.CloseId, "Volver más tarde")]
@@ -860,29 +946,34 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
 
     /// <summary>
     /// Creates the scene of a mission: the task with the button to accept it, what the actor says while the player isn't
-    /// done, or what it says when the player comes back with the objective done.
+    /// done, what the actor of the turn in says when the player comes back with the objective done (and, with a duel,
+    /// after the duel).
     /// </summary>
-    private StoryScene CreateErrandScene(Player player, Character character, StoryStep step, string title)
+    private StoryScene CreateErrandScene(Player player, Character character, StoryStep step, StoryActor actor, string title)
     {
-        if (!StoryProgress.GetFlags(character).HasFlag(StoryFlags.MissionAccepted))
+        var context = CreateTextContext(player, character);
+        var phase = GetErrandPhase(character, step);
+        if (phase == ErrandPhase.NotAccepted)
         {
-            var pages = StoryScript.Paginate(step.Text(CreateTextContext(player, character)));
-            return new StoryScene(title, pages, [new(StoryButton.AcceptId, step.AcceptLabel), new(StoryButton.CloseId, "Más tarde")], null);
+            return new StoryScene(title, StoryScript.Paginate(step.Text(context)), [new(StoryButton.AcceptId, step.AcceptLabel), new(StoryButton.CloseId, "Más tarde")], null);
         }
 
-        if (!IsMissionDone(character, step) || step.TurnInText is null)
+        if (phase == ErrandPhase.InProgress || actor != GetCurrentActor(character, step) || step.TurnInText is null)
         {
-            var objective = step.Objective!;
-            var count = Math.Min(StoryProgress.GetMissionCount(character), objective.Count);
-            return new StoryScene(
-                title,
-                StoryScript.Paginate([step.ProgressText ?? objective.Hint]),
-                [new(StoryButton.CloseId, "Cerrar")],
-                $"{objective.ItemName}: {count}/{objective.Count}");
+            var objective = step.Objective;
+            var note = objective is null ? null : $"{objective.ItemName}: {Math.Min(StoryProgress.GetMissionCount(character), objective.Count)}/{objective.Count}";
+            return new StoryScene(title, StoryScript.Paginate([step.ProgressText ?? objective?.Hint ?? string.Empty]), [new(StoryButton.CloseId, "Cerrar")], note);
         }
 
-        var turnIn = StoryScript.Paginate(step.TurnInText(CreateTextContext(player, character)));
-        return new StoryScene(title, turnIn, [new(StoryButton.FinishId, step.TurnInLabel ?? "Continuar")], null);
+        if (phase == ErrandPhase.DuelWon && step.AfterDuelText is { } afterDuel)
+        {
+            return new StoryScene(title, StoryScript.Paginate(afterDuel(context)), [new(StoryButton.FinishId, "Continuar")], null);
+        }
+
+        var turnIn = StoryScript.Paginate(step.TurnInText(context));
+        return step.DuelAfterTurnIn
+            ? new StoryScene(title, turnIn, [new(StoryButton.DuelId, step.TurnInLabel ?? "Duelo"), new(StoryButton.CloseId, "Volver más tarde")], null)
+            : new StoryScene(title, turnIn, [new(StoryButton.FinishId, step.TurnInLabel ?? "Continuar")], null);
     }
 
     private StoryScene CreateSeerScene(Player player, Character character, NonPlayerCharacter npc, StoryStep? step, string title)
@@ -957,15 +1048,17 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
 
         var configuration = this.CurrentConfiguration;
         var returnPosition = npc.Position;
+        var isArtorias = step.Kind == StoryStepKind.Errand;
+        var name = isArtorias ? StoryScript.StrangerRealName : StoryScript.StrangerName;
         var duel = new StoryDuel
         {
-            RivalName = StoryScript.StrangerName,
-            RivalNameWithArticle = "el " + StoryScript.StrangerName,
+            RivalName = name,
+            RivalNameWithArticle = isArtorias ? name : "el " + name,
             Kind = SpectreKind.Warrior,
-            Level = configuration.StrangerLevel,
-            Resets = configuration.StrangerResets,
-            SkillTier = Math.Clamp(configuration.StrangerSkillTier, 0, SpectreEvolution.EvolutionCount),
-            ItemLevel = (byte)Math.Clamp(configuration.StrangerItemLevel, 0, 15),
+            Level = isArtorias ? configuration.ArtoriasDuelLevel : configuration.StrangerLevel,
+            Resets = isArtorias ? configuration.ArtoriasDuelResets : configuration.StrangerResets,
+            SkillTier = Math.Clamp(isArtorias ? configuration.ArtoriasDuelSkillTier : configuration.StrangerSkillTier, 0, SpectreEvolution.EvolutionCount),
+            ItemLevel = (byte)Math.Clamp(isArtorias ? configuration.ArtoriasDuelItemLevel : configuration.StrangerItemLevel, 0, 15),
             Equipment = StrangerEquipment,
             FinishedAsync = (owner, won) => this.OnDuelFinishedAsync(owner, step, won),
             ReturnAsync = owner => ReturnToStrangerAsync(owner, returnPosition),
@@ -1094,6 +1187,22 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             return;
         }
 
+        if (step.Kind == StoryStepKind.Errand)
+        {
+            await player.ShowGoldenMessageAsync("Venciste a Artorias!").ConfigureAwait(false);
+            if (player.SelectedCharacter is { } errandCharacter
+                && StoryProgress.GetFinishedStep(errandCharacter) == step.Number - 1
+                && GetErrandPhase(errandCharacter, step) == ErrandPhase.ReadyToTurnIn
+                && StoryProgress.SetMissionCount(player, (step.Objective?.Count ?? 0) + 1))
+            {
+                player.Logger.LogInformation("Story: {Character} won the duel of the step {Step}.", errandCharacter.Name, step.Number);
+                await player.ShowBlueMessageAsync("Historia: habla con Artorias.").ConfigureAwait(false);
+                await RefreshAsync(player).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
         await player.ShowGoldenMessageAsync("Venciste al Forastero!").ConfigureAwait(false);
         if (player.SelectedCharacter is { } character
             && StoryProgress.GetFinishedStep(character) == step.Number - 1
@@ -1102,6 +1211,24 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             player.Logger.LogInformation("Story: {Character} won the duel of the step {Step}.", character.Name, step.Number);
             await player.ShowBlueMessageAsync("Historia: habla con el Forastero para conocer su secreto.").ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// How far a character is with a mission.
+    /// </summary>
+    private enum ErrandPhase
+    {
+        /// <summary>The player didn't accept the mission yet.</summary>
+        NotAccepted,
+
+        /// <summary>The player accepted it, but the objective isn't done yet.</summary>
+        InProgress,
+
+        /// <summary>The objective is done: the player brings the mission to the actor (or duels it).</summary>
+        ReadyToTurnIn,
+
+        /// <summary>The player won the duel of the mission.</summary>
+        DuelWon,
     }
 
     private sealed class ViewState

@@ -326,14 +326,15 @@ public class StoryModeTest
     }
 
     /// <summary>
-    /// Tests that the stranger never tells that Kundun was Mephis, so that the players think of two different persons.
+    /// Tests that the stranger never tells that Kundun was Mephis, so that the players think of two different persons,
+    /// until the memory of the first seal shows it.
     /// </summary>
     [Test]
     public void StrangerKeepsTheSecret()
     {
         var context = new StoryTextContext("Tester", StoryClassFamily.Knight, true, "Hanzo", "Lorencia");
         var texts = StoryScript.Steps
-            .Where(step => step.Actor == StoryActor.Stranger)
+            .Where(step => step.Actor == StoryActor.Stranger && step.Number < StoryScript.ThirdMemory)
             .SelectMany(step => step.Text(context).Append(step.LockedText).Append(step.ProgressText ?? string.Empty).Concat(step.TurnInText?.Invoke(context) ?? []))
             .ToList();
         Assert.That(texts, Has.None.Contains("Mephis"));
@@ -381,6 +382,59 @@ public class StoryModeTest
         Assert.That(StoryProgress.GetFlags(character).HasFlag(StoryFlags.MissionAccepted), Is.False);
         Assert.That(StoryProgress.GetMissionCount(character), Is.EqualTo(0));
         Assert.That(story.GetNextStep(player)?.Number, Is.EqualTo(StoryScript.ThirdMemory));
+    }
+
+    /// <summary>
+    /// Tests a mission which the player brings to another actor: Rhea only takes part when it's her turn.
+    /// </summary>
+    [Test]
+    public async ValueTask MissionToAnotherActorAsync()
+    {
+        var (story, player) = await CreateAsync().ConfigureAwait(false);
+        var stranger = CreateNpc(479, StoryScript.StrangerName);
+        var rhea = CreateNpc(StoryModeFeaturePlugIn.RheaNumber, "Rhea");
+        player.Attributes![Stats.Resets] = 75;
+        StoryProgress.SetFinishedStep(player, StoryScript.ThirdMemory);
+        Assert.That(story.GetNextStep(player)?.Number, Is.EqualTo(StoryScript.RunedilSpell));
+        Assert.That(story.GetMark(player, stranger), Is.EqualTo(SkillQuestMark.Available));
+        Assert.That(story.GetMark(player, rhea), Is.EqualTo(SkillQuestMark.None));
+
+        StoryProgress.AcceptMission(player);
+        Assert.That(story.GetMark(player, stranger), Is.EqualTo(SkillQuestMark.None));
+        Assert.That(story.GetMark(player, rhea), Is.EqualTo(SkillQuestMark.Ready));
+        var lines = new List<SkillQuestLine>();
+        story.AddTrackerLines(player, lines);
+        Assert.That(lines.Select(l => l.Text), Is.EqualTo(new[] { "Historia: El hechizo de Runedil", "  Llevaselo a Rhea (Elbeland)" }));
+
+        StoryProgress.SetFinishedStep(player, StoryScript.RunedilSpell);
+        Assert.That(story.GetMark(player, rhea), Is.EqualTo(SkillQuestMark.None));
+    }
+
+    /// <summary>
+    /// Tests a mission with a duel after the objective: the duel won counts one above the objective.
+    /// </summary>
+    [Test]
+    public async ValueTask MissionWithDuelAsync()
+    {
+        var (story, player) = await CreateAsync().ConfigureAwait(false);
+        var stranger = CreateNpc(479, StoryScript.StrangerName);
+        player.Attributes![Stats.Resets] = 90;
+        StoryProgress.SetFinishedStep(player, StoryScript.RunedilSpell);
+        var step = story.GetNextStep(player)!;
+        Assert.That(step is { Number: StoryScript.SonOfGaion, DuelAfterTurnIn: true }, Is.True);
+        StoryProgress.AcceptMission(player);
+        StoryProgress.SetMissionCount(player, 299);
+        Assert.That(story.GetMark(player, stranger), Is.EqualTo(SkillQuestMark.InProgress));
+        StoryProgress.SetMissionCount(player, 300);
+        Assert.That(story.GetMark(player, stranger), Is.EqualTo(SkillQuestMark.Ready));
+        var lines = new List<SkillQuestLine>();
+        story.AddTrackerLines(player, lines);
+        Assert.That(lines[^1].Text, Is.EqualTo("  Batite a duelo con Artorias (Lorencia)"));
+
+        StoryProgress.SetMissionCount(player, 301);
+        lines.Clear();
+        story.AddTrackerLines(player, lines);
+        Assert.That(lines[^1].Text, Is.EqualTo("  Volvé con Artorias (Lorencia)"));
     }
 
     /// <summary>

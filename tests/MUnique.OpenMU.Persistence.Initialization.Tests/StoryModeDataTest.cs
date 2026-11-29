@@ -95,13 +95,13 @@ internal class StoryModeDataTest
         var gameConfiguration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
 
         var entries = Questline.Build(gameConfiguration, new StoryConfiguration(), new SkillQuestConfiguration());
-        Assert.That(string.Join(' ', entries.Select(e => e.Code)), Is.EqualTo("H1 S1 S2 H2 H3 H4 S3 H5 H6 H7 H8 S4 H9 H10 H11 H12 H13"));
+        Assert.That(string.Join(' ', entries.Select(e => e.Code)), Is.EqualTo("H1 S1 S2 H2 H3 H4 S3 H5 H6 H7 H8 S4 H9 H10 H11 H12 H13 H14 H15 H16"));
 
         // Another configuration, another order: the third tier at 3 resets still waits for the Dungeon (step 4).
         var entries2 = Questline.Build(gameConfiguration, new StoryConfiguration { DungeonMinimumResets = 5 }, new SkillQuestConfiguration { Tier3MinimumResets = 3 });
-        Assert.That(string.Join(' ', entries2.Select(e => e.Code)), Is.EqualTo("H1 S1 S2 H2 H3 H4 S3 H5 H6 H7 H8 S4 H9 H10 H11 H12 H13"));
+        Assert.That(string.Join(' ', entries2.Select(e => e.Code)), Is.EqualTo("H1 S1 S2 H2 H3 H4 S3 H5 H6 H7 H8 S4 H9 H10 H11 H12 H13 H14 H15 H16"));
         var entries3 = Questline.Build(gameConfiguration, new StoryConfiguration { SebinaMinimumResets = 8 }, new SkillQuestConfiguration());
-        Assert.That(string.Join(' ', entries3.Select(e => e.Code)), Is.EqualTo("H1 S1 S2 H2 H3 H4 H5 H6 S3 H7 H8 S4 H9 H10 H11 H12 H13"));
+        Assert.That(string.Join(' ', entries3.Select(e => e.Code)), Is.EqualTo("H1 S1 S2 H2 H3 H4 H5 H6 S3 H7 H8 S4 H9 H10 H11 H12 H13 H14 H15 H16"));
     }
 
     private static void AssertData(GameConfiguration gameConfiguration)
@@ -109,7 +109,7 @@ internal class StoryModeDataTest
         Assert.That(StoryProgress.IsAvailable(gameConfiguration), Is.True);
 
         var actors = gameConfiguration.Monsters.Where(m => StoryModeFeaturePlugIn.GetActor(m) is not null).ToList();
-        Assert.That(actors.Select(m => StoryModeFeaturePlugIn.GetActor(m)), Is.EquivalentTo(new[] { StoryActor.Lumen, StoryActor.Stranger, StoryActor.Sebina, StoryActor.Seer }));
+        Assert.That(actors.Select(m => StoryModeFeaturePlugIn.GetActor(m)), Is.EquivalentTo(new[] { StoryActor.Lumen, StoryActor.Stranger, StoryActor.Sebina, StoryActor.Seer, StoryActor.Rhea }));
 
         var stranger = actors.Single(m => StoryModeFeaturePlugIn.GetActor(m) == StoryActor.Stranger);
         var lorencia = gameConfiguration.Maps.Single(m => m.Number == 0);
@@ -132,7 +132,8 @@ internal class StoryModeDataTest
         AssertMemoryData(gameConfiguration);
 
         // The actors of the story don't teach skills, so their marks are free for the story.
-        Assert.That(actors.SelectMany(m => m.Quests).Any(q => q.IsSkillQuest()), Is.False);
+        // (Rhea teaches skills, so she only takes part in the scenes of her steps.)
+        Assert.That(actors.Where(m => StoryModeFeaturePlugIn.GetActor(m) != StoryActor.Rhea).SelectMany(m => m.Quests).Any(q => q.IsSkillQuest()), Is.False);
 
         // The maps which the story opens exist.
         var configuration = new StoryConfiguration();

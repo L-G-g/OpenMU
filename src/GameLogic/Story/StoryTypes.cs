@@ -29,6 +29,12 @@ public enum StoryActor
     /// <see cref="StoryMemory"/>): a step of the kind <see cref="StoryStepKind.Memory"/>.
     /// </summary>
     Seer,
+
+    /// <summary>
+    /// Rhea of Elbeland, who knows the dimensional magic. She also gives skill quests and sells, so she only takes part
+    /// in a scene when she is the actor of the current step of the player (see <see cref="StoryStep.TurnInActor"/>).
+    /// </summary>
+    Rhea,
 }
 
 /// <summary>
@@ -65,7 +71,8 @@ public enum StoryStepKind
 public enum StoryObjectiveKind
 {
     /// <summary>
-    /// Kill monsters with the designation <see cref="StoryObjective.Target"/> on the map <see cref="StoryObjective.MapNumber"/>.
+    /// Kill monsters with the designation <see cref="StoryObjective.Target"/> (every monster, if it's <c>null</c>) on the map
+    /// <see cref="StoryObjective.MapNumber"/>.
     /// </summary>
     KillMonster,
 
@@ -181,6 +188,10 @@ public sealed record StoryTextContext(string PlayerName, StoryClassFamily Family
 /// <param name="TurnInText">What the actor of a mission says when the player comes back with the objective done.</param>
 /// <param name="TurnInLabel">The text of the button which finishes a mission.</param>
 /// <param name="Place">Where the actor stands, for the tracker; <c>null</c> for the usual place of the actor.</param>
+/// <param name="TurnInActor">The actor to whom the player brings a mission, if it's another one than <paramref name="Actor"/>.</param>
+/// <param name="DuelAfterTurnIn">If set to <c>true</c>, the button of <paramref name="TurnInText"/> starts a duel against the
+/// stranger (see <see cref="StoryConfiguration.ArtoriasDuelLevel"/>), and winning it leads to <paramref name="AfterDuelText"/>.</param>
+/// <param name="AfterDuelText">What the actor says after the duel of the mission; the button of its last page finishes the step.</param>
 public sealed record StoryStep(
     int Number,
     string Chapter,
@@ -196,7 +207,10 @@ public sealed record StoryStep(
     string? ProgressText = null,
     Func<StoryTextContext, IReadOnlyList<string>>? TurnInText = null,
     string? TurnInLabel = null,
-    string? Place = null);
+    string? Place = null,
+    StoryActor? TurnInActor = null,
+    bool DuelAfterTurnIn = false,
+    Func<StoryTextContext, IReadOnlyList<string>>? AfterDuelText = null);
 
 /// <summary>
 /// A button of a <see cref="StoryScene"/>.

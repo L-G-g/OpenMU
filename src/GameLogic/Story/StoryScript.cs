@@ -95,13 +95,19 @@ public static class StoryScript
     public const int ThirdMemory = 13;
 
     /// <summary>
-    /// The number of the dungeon of Tarkan (see <c>DungeonDefaults.TarkanDungeonNumber</c>).
+    /// The number of the step in which Artorias sends his amulet to Rhea, who recognizes the spell of Runedil.
     /// </summary>
-    private const byte TarkanDungeonNumber = 2;
+    public const int RunedilSpell = 14;
 
-    private const short LostTowerNumber = 4;
+    /// <summary>
+    /// The number of the step of the second duel against Artorias, who tells that Lumen is Lemuria.
+    /// </summary>
+    public const int SonOfGaion = 15;
 
-    private const short AtlansNumber = 7;
+    /// <summary>
+    /// The number of the step in which Lumen confesses that she is Lemuria.
+    /// </summary>
+    public const int Confession = 16;
 
     /// <summary>
     /// The number of the last step of the first part, in which Lumen opens the old world.
@@ -122,6 +128,19 @@ public static class StoryScript
     /// The name of the stranger for the players who know who it is.
     /// </summary>
     public const string StrangerRealName = "Artorias";
+
+    private const short IcarusNumber = 10;
+
+    private const short AidaNumber = 33;
+
+    /// <summary>
+    /// The number of the dungeon of Tarkan (see <c>DungeonDefaults.TarkanDungeonNumber</c>).
+    /// </summary>
+    private const byte TarkanDungeonNumber = 2;
+
+    private const short LostTowerNumber = 4;
+
+    private const short AtlansNumber = 7;
 
     /// <summary>
     /// Gets the steps of the story, in their order.
@@ -337,6 +356,87 @@ public static class StoryScript
             "Viste el tercer recuerdo de Kalima.",
             StoryMemory.Seal,
             3),
+        new(
+            RunedilSpell,
+            "El hechizo de Runedil",
+            StoryActor.Stranger,
+            StoryStepKind.Errand,
+            "Lo llevaré",
+            _ =>
+            [
+                "Necesito pedirte algo, y no quiero preguntas. Toma este amuleto. Es lo único que traje de mi tiempo, además de la espada.",
+                "En Elbeland vive una mujer llamada Rhea. Entiende de magia dimensional como pocos en esta época. Llévale el amuleto y pregúntale si todavía funciona. No le digas de quién es.",
+                "Y no se lo cuentes a Lumen. A nadie.",
+            ],
+            "Todavía no. Hazte más fuerte y vuelve a buscarme.",
+            "Rhea reconocio la magia de Runedil.",
+            ProgressText: "Rhea está en Elbeland. Llévale el amuleto. No pierdas el tiempo conmigo.",
+            TurnInText: c =>
+            [
+                "Un amuleto... A ver. (Rhea lo hace girar entre los dedos y la piedra se enciende con una luz violeta.) Esto no es de esta época. Ni de la anterior.",
+                "Conozco esta magia. Es de Runedil, el mago dimensional del Imperio. Las invocadoras todavía estudiamos sus escritos, aunque nadie creía que fueran más que leyendas.",
+                "El amuleto guarda un hechizo que ata a una persona a un sello. Mientras el sello dure, el que lo lleva vive. Por eso pudo cruzar mil años sin envejecer un día.",
+                "¿Entiendes lo que eso significa? Cuando el sello caiga, él se va a ir con él. No morirá peleando: simplemente dejará de estar.",
+                $"(Rhea te devuelve el amuleto.) Dile a tu amigo que su secreto está a salvo conmigo. Pero ahora tú también lo sabes, {c.PlayerName}, y eso pesa.",
+            ],
+            TurnInLabel: "Continuar",
+            TurnInActor: StoryActor.Rhea),
+        new(
+            SonOfGaion,
+            "El hijo de Gaion",
+            StoryActor.Stranger,
+            StoryStepKind.Errand,
+            "Acepto",
+            c =>
+            [
+                $"{c.PlayerName}. Lo que te contó Rhea... no hace falta que digas nada. Sé que lo sabes. No cambia nada: tengo una tarea, y la voy a terminar.",
+                "Pero para terminarla necesito a alguien que no tiemble. En Aida, el bosque de los espíritus, los muertos ya no descansan. El sello se agrieta y ellos lo sienten antes que nadie.",
+                "Limpia ese bosque: trescientos monstruos de Aida. Después vuelve. Quiero ver cuánto creciste desde la primera vez que me enfrentaste.",
+            ],
+            "Todavía no. Hazte más fuerte y vuelve a buscarme.",
+            "Artorias revelo quien es Lumen.",
+            Objective: new(StoryObjectiveKind.KillMonster, 300, "Monstruos de Aida", "Cualquier monstruo de Aida", MapNumber: AidaNumber),
+            ProgressText: "Trescientos monstruos de Aida. Cuando termines, vuelve y desenvaina.",
+            TurnInText: _ =>
+            [
+                "Volviste. Y hueles a bosque muerto. Bien.",
+                "Te voy a contar algo que nunca le conté a nadie en esta época. Mi padre era el general Gaion, el hombre más valiente que conocí. Murió por culpa de una mujer que amó demasiado. Ella abrió una puerta que tenía que quedar cerrada, y mi padre fue el que se puso delante.",
+                "Ahora, desenvaina. Esta vez no me voy a contener.",
+            ],
+            TurnInLabel: "Duelo",
+            DuelAfterTurnIn: true,
+            AfterDuelText: c =>
+            [
+                "Basta... Basta. Me ganaste de verdad. Mi padre te habría dado un lugar en su guardia.",
+                "Te ganaste el derecho a saber. La mujer que abrió aquella puerta se llamaba Lemuria. Era la aprendiz del mago del Imperio, y su prometida.",
+                $"Y no murió, {c.PlayerName}. Sigue viva, mil años después. La tabernera que te sirve cerveza en Lorencia se llama Lemuria.",
+                "No le hagas nada. Todavía no. Si es quien creo, ella misma te lo va a contar. Mírala a los ojos cuando lo haga.",
+            ]),
+        new(
+            Confession,
+            "La confesión",
+            StoryActor.Lumen,
+            StoryStepKind.Errand,
+            "Las traeré",
+            _ =>
+            [
+                "Él te lo contó, ¿verdad? Lo veo en tu cara. Siéntate. Hace mil años que nadie me mira así.",
+                "Sí. Me llamo Lemuria. Fui la aprendiz de Mephis, y iba a ser su esposa. Tú viste la boda en Kalima: sabes que nunca terminó.",
+                "Rompí el sello. Escuchaba a Mephis llamarme desde la piedra, noche tras noche, y no pude más. Lo que salió no era él. Gaion murió por mi culpa, y lo cargo cada día desde entonces. Nunca quise que muriera nadie.",
+                "Pero el obispo lo dijo en el altar: que el lazo que nos unía fuera más fuerte que cualquier sello. Yo le creo. Si ese lazo todavía me ata a Mephis, puede sacarlo del titán.",
+                "Para el rito necesito plumas del Fénix de la Oscuridad, el que anida en Icarus. Tres. Tráemelas... y después decide tú si sigo siendo una traidora.",
+            ],
+            "Sigue haciéndote fuerte. Cuando llegue el momento, tendré algo que contarte.",
+            "Lumen te conto su verdad.",
+            Objective: new(StoryObjectiveKind.KillMonster, 3, "Plumas del Fénix", "Dark Phoenix en Icarus", "Dark Phoenix", IcarusNumber),
+            ProgressText: "Tres plumas del Fénix de la Oscuridad, en Icarus. Cuídate de sus llamas.",
+            TurnInText: c =>
+            [
+                $"Tres plumas... Siguen tibias. Gracias, {c.PlayerName}.",
+                "No te pido que me perdones. Te pido que recuerdes tu promesa: dijiste que lo salvarías. Mephis sigue ahí dentro. Lo sé, porque todavía lo escucho.",
+                "Cuando llegue el día, vas a tener que elegir. Artorias quiere destruirlo. Yo quiero traerlo de vuelta. Los dos tenemos razón, y ese es el problema.",
+            ],
+            TurnInLabel: "Continuar"),
     ];
 
     /// <summary>
@@ -347,6 +447,9 @@ public static class StoryScript
     /// <returns>The text.</returns>
     public static string GetIdleText(StoryActor actor, int finishedStep) => actor switch
     {
+        StoryActor.Stranger when finishedStep >= SonOfGaion => "Ya sabes quién es ella. Lo que hagas con eso es cosa tuya.",
+        StoryActor.Stranger when finishedStep >= RunedilSpell => "Rhea te lo contó, ¿verdad? Entonces no perdamos el tiempo que me queda.",
+        StoryActor.Lumen when finishedStep >= Confession => "Las plumas ya están a salvo. Ahora anda, y no me mires así: sigo siendo tu tabernera.",
         StoryActor.Stranger when finishedStep >= Devotees => "Sigue renaciendo. La vidente de Kalima tiene cosas que mostrarte que yo no sabría contar.",
         StoryActor.Stranger when finishedStep >= SunkenKingdom => "Ya sabes de dónde vengo. No pierdas el tiempo conmigo: el sello no espera.",
         StoryActor.Lumen when finishedStep >= Ring => "Gracias otra vez por el anillo. Ahora anda, que el mundo no se va a recorrer solo.",

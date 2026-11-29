@@ -178,6 +178,48 @@ public class StoryConfiguration
     public int StrangerItemLevel { get; set; } = 3;
 
     /// <summary>
+    /// Gets or sets the minimum resets of step 14, in which Artorias asks the player to bring his amulet to Rhea.
+    /// </summary>
+    [Display(Name = "Step 14 (Artorias and Rhea, the spell of Runedil): minimum resets", Description = "The minimum resets for the mission in which Artorias asks the player to bring his amulet to Rhea in Elbeland.")]
+    public int RunedilSpellMinimumResets { get; set; } = 75;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 15, the second duel against Artorias.
+    /// </summary>
+    [Display(Name = "Step 15 (Artorias, the son of Gaion): minimum resets", Description = "The minimum resets for the mission in which Artorias sends the player to Aida and duels it again.")]
+    public int SonOfGaionMinimumResets { get; set; } = 90;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 16, in which Lumen confesses.
+    /// </summary>
+    [Display(Name = "Step 16 (Lumen, the confession): minimum resets", Description = "The minimum resets for the mission in which Lumen tells who she is and asks for the feathers of the Dark Phoenix of Icarus.")]
+    public int ConfessionMinimumResets { get; set; } = 110;
+
+    /// <summary>
+    /// Gets or sets the level of Artorias in the duel of step 15.
+    /// </summary>
+    [Display(Name = "Artorias (step 15): level", Description = "The level of Artorias in the second duel.")]
+    public int ArtoriasDuelLevel { get; set; } = 400;
+
+    /// <summary>
+    /// Gets or sets the resets of Artorias in the duel of step 15.
+    /// </summary>
+    [Display(Name = "Artorias (step 15): resets", Description = "The resets of Artorias in the second duel; he gets the stat points of these resets.")]
+    public int ArtoriasDuelResets { get; set; } = 80;
+
+    /// <summary>
+    /// Gets or sets the skill tier of Artorias in the duel of step 15.
+    /// </summary>
+    [Display(Name = "Artorias (step 15): skill tier", Description = "In the second duel, Artorias has the skills of a spectre rival of this evolution (0 to 8).")]
+    public int ArtoriasDuelSkillTier { get; set; } = 4;
+
+    /// <summary>
+    /// Gets or sets the level of the items of Artorias in the duel of step 15.
+    /// </summary>
+    [Display(Name = "Artorias (step 15): item level", Description = "The level of the armor and the sword of Artorias in the second duel (0 to 15).")]
+    public int ArtoriasDuelItemLevel { get; set; } = 11;
+
+    /// <summary>
     /// Gets the minimum resets of a step.
     /// </summary>
     /// <param name="step">The number of the step.</param>
@@ -194,6 +236,9 @@ public class StoryConfiguration
         StoryScript.Ring => this.RingMinimumResets,
         StoryScript.Devotees => this.DevoteesMinimumResets,
         StoryScript.ThirdMemory => this.ThirdMemoryMinimumResets,
+        StoryScript.RunedilSpell => this.RunedilSpellMinimumResets,
+        StoryScript.SonOfGaion => this.SonOfGaionMinimumResets,
+        StoryScript.Confession => this.ConfessionMinimumResets,
         _ => 0,
     };
 
