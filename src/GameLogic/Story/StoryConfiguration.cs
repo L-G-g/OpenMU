@@ -205,7 +205,7 @@ public class StoryConfiguration
     /// Gets or sets the resets of Artorias in the duel of step 15.
     /// </summary>
     [Display(Name = "Artorias (step 15): resets", Description = "The resets of Artorias in the second duel; he gets the stat points of these resets.")]
-    public int ArtoriasDuelResets { get; set; } = 30;
+    public int ArtoriasDuelResets { get; set; } = 55;
 
     /// <summary>
     /// Gets or sets the skill tier of Artorias in the duel of step 15.
