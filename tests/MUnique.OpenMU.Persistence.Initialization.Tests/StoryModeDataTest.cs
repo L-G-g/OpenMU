@@ -95,13 +95,13 @@ internal class StoryModeDataTest
         var gameConfiguration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
 
         var entries = Questline.Build(gameConfiguration, new StoryConfiguration(), new SkillQuestConfiguration());
-        Assert.That(string.Join(' ', entries.Select(e => e.Code)), Is.EqualTo("H1 S1 S2 H2 H3 H4 S3 H5 H6 H7 H8 S4"));
+        Assert.That(string.Join(' ', entries.Select(e => e.Code)), Is.EqualTo("H1 S1 S2 H2 H3 H4 S3 H5 H6 H7 H8 S4 H9 H10 H11 H12 H13"));
 
         // Another configuration, another order: the third tier at 3 resets still waits for the Dungeon (step 4).
         var entries2 = Questline.Build(gameConfiguration, new StoryConfiguration { DungeonMinimumResets = 5 }, new SkillQuestConfiguration { Tier3MinimumResets = 3 });
-        Assert.That(string.Join(' ', entries2.Select(e => e.Code)), Is.EqualTo("H1 S1 S2 H2 H3 H4 S3 H5 H6 H7 H8 S4"));
+        Assert.That(string.Join(' ', entries2.Select(e => e.Code)), Is.EqualTo("H1 S1 S2 H2 H3 H4 S3 H5 H6 H7 H8 S4 H9 H10 H11 H12 H13"));
         var entries3 = Questline.Build(gameConfiguration, new StoryConfiguration { SebinaMinimumResets = 8 }, new SkillQuestConfiguration());
-        Assert.That(string.Join(' ', entries3.Select(e => e.Code)), Is.EqualTo("H1 S1 S2 H2 H3 H4 H5 H6 S3 H7 H8 S4"));
+        Assert.That(string.Join(' ', entries3.Select(e => e.Code)), Is.EqualTo("H1 S1 S2 H2 H3 H4 H5 H6 S3 H7 H8 S4 H9 H10 H11 H12 H13"));
     }
 
     private static void AssertData(GameConfiguration gameConfiguration)
@@ -179,7 +179,7 @@ internal class StoryModeDataTest
 
         // The stage: one definition, whose entrance is the spot of the viewer.
         var memory = StoryMemory.Sacrifice;
-        var stage = gameConfiguration.MiniGameDefinitions.Single(d => d.Type == MiniGameType.StoryScene);
+        var stage = gameConfiguration.MiniGameDefinitions.Single(d => d.Type == MiniGameType.StoryScene && d.GameLevel == memory.StageLevel);
         Assert.That(stage.Entrance?.Map?.Number, Is.EqualTo(StoryMemory.SacrificeMapNumber));
         Assert.That((stage.Entrance!.X1, stage.Entrance.Y1), Is.EqualTo((memory.ViewerSpot.X, memory.ViewerSpot.Y)));
 

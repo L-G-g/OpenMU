@@ -17,7 +17,7 @@ namespace MUnique.OpenMU.GameLogic.Story;
 /// sent to this time by the dimension wizard Runedil and the sacrifice of the emperor, and looks for allies to destroy
 /// Kundun for good: he's "the stranger".
 /// <para>
-/// The first part has seven steps. A paragraph of a text is a page of the scene, unless it's longer than
+/// The first part has seven steps; the second part starts with the memories of Kalima and the missions of its first act. A paragraph of a text is a page of the scene, unless it's longer than
 /// <see cref="MaximumPageLength"/> (see <see cref="Paginate"/>). The texts of the scenes are Latin-1.
 /// </para>
 /// </remarks>
@@ -74,9 +74,34 @@ public static class StoryScript
     public const int SecondMemory = 9;
 
     /// <summary>
-    /// The number of the step of the third memory (the first seal), which the seer of Kalima 3 shows.
+    /// The number of the step in which Artorias sends the player to Atlans and tells that he comes from the past.
     /// </summary>
-    public const int ThirdMemory = 10;
+    public const int SunkenKingdom = 10;
+
+    /// <summary>
+    /// The number of the step in which Lumen asks for the ring of the Lost Tower.
+    /// </summary>
+    public const int Ring = 11;
+
+    /// <summary>
+    /// The number of the step in which Artorias sends the player to the cult of the dungeon of Tarkan.
+    /// </summary>
+    public const int Devotees = 12;
+
+    /// <summary>
+    /// The number of the step of the third memory (the first seal), which the seer of Kalima 3 shows. It was step 10
+    /// before the steps of the first act of the second part (see <see cref="StoryProgress.GetFinishedStep"/>).
+    /// </summary>
+    public const int ThirdMemory = 13;
+
+    /// <summary>
+    /// The number of the dungeon of Tarkan (see <c>DungeonDefaults.TarkanDungeonNumber</c>).
+    /// </summary>
+    private const byte TarkanDungeonNumber = 2;
+
+    private const short LostTowerNumber = 4;
+
+    private const short AtlansNumber = 7;
 
     /// <summary>
     /// The number of the last step of the first part, in which Lumen opens the old world.
@@ -230,6 +255,78 @@ public static class StoryScript
             StoryMemory.Wedding,
             2),
         new(
+            SunkenKingdom,
+            "El reino sumergido",
+            StoryActor.Stranger,
+            StoryStepKind.Errand,
+            "Acepto",
+            c =>
+            [
+                "Has vuelto. Y por tu mirada, el viejo mundo ya te mostró alguna de sus heridas. Lumen te habrá dicho que soy un traidor. No voy a discutirlo: prefiero mostrarte algo, y que decidas tú.",
+                "Al salir de la Torre Perdida está Atlans, el reino sumergido. Sus criaturas no siempre fueron monstruos. Los Lizard King eran soldados del Imperio: la guardia de las costas. Algo los pudrió por dentro.",
+                $"Tres de ellos son más fuertes que el resto. Los llaman Lizard King Elite. Mátalos y tráeme sus escamas, las del cuello, las que brillan. Quiero que veas con tus propios ojos lo que tienen grabado, {c.PlayerName}.",
+            ],
+            "Todavía no estás listo para lo que hay en el viejo mundo. Hazte más fuerte y vuelve.",
+            "Entregaste las escamas del sello.",
+            Objective: new(StoryObjectiveKind.KillMonster, 3, "Escamas del sello", "Lizard King Elite en Atlans", "Lizard King Elite", AtlansNumber),
+            ProgressText: "Tres escamas de los Lizard King Elite de Atlans. No vuelvas con menos.",
+            TurnInText: c =>
+            [
+                "Míralas de cerca. ¿Ves esas líneas, como venas negras bajo el brillo? No es una enfermedad. Es la marca de un sello que se agrieta.",
+                "Hace mil años, un mago llamado Etramu Renos encerró a Kundun. Sebina ya te habrá hablado de él. Su sello no era eterno: lo hizo para durar mil años, ni un día más. Y esos mil años se están acabando.",
+                "Cuando el sello se debilita, lo primero que se pudre es lo que estuvo cerca de Kundun. Los soldados de Atlans juraron defender al Imperio, y hoy ni siquiera recuerdan quiénes fueron.",
+                $"Te preguntarás cómo sé todo esto. Lo sé porque yo estaba ahí. Vengo de hace mil años, {c.PlayerName}. Crucé el tiempo para estar aquí el día que el sello se rompa. Y ese día está cerca.",
+            ],
+            TurnInLabel: "Continuar"),
+        new(
+            Ring,
+            "El anillo",
+            StoryActor.Lumen,
+            StoryStepKind.Errand,
+            "Lo traeré",
+            c =>
+            [
+                $"{c.PlayerName}, ven, siéntate un momento. No, hoy no te voy a cobrar. Quiero pedirte un favor, y es de los que no se pagan con zen.",
+                "Hace mucho, mucho tiempo, alguien perdió un anillo en lo más hondo de la Torre Perdida. Un anillo sencillo, de plata. Las sombras de la torre se quedan con todo lo que brilla, y una de ellas lo lleva encima desde entonces.",
+                "Busca a la sombra más fuerte, la que llaman Shadow Elite, y tráeme ese anillo. No me preguntes por qué lo quiero. Y no se lo muestres a nadie. A nadie, ¿me entiendes?",
+            ],
+            "Sigue haciéndote fuerte. Cuando llegue el momento, tendré algo que pedirte.",
+            "Le entregaste el anillo a Lumen.",
+            Objective: new(StoryObjectiveKind.KillMonster, 1, "Anillo grabado", "Shadow Elite en la Torre Perdida", "Shadow Elite", LostTowerNumber),
+            ProgressText: "El anillo lo lleva una Shadow Elite, en lo más hondo de la Torre Perdida. Ten cuidado: las sombras no sueltan fácil lo que guardan.",
+            TurnInText: c =>
+            [
+                "Lo encontraste... Dámelo. Despacio.",
+                "(Lumen mira el anillo en silencio durante un largo rato. Por dentro tiene dos letras grabadas: M y L.)",
+                $"Era de alguien a quien le prometieron un para siempre que nunca llegó. Es todo lo que voy a decir. Gracias, {c.PlayerName}. No sabes lo que esto significa para mí.",
+                "Y ahora vete, antes de que esta vieja tabernera se ponga a llorar delante de los clientes. Anda.",
+            ],
+            TurnInLabel: "Continuar"),
+        new(
+            Devotees,
+            "Los devotos",
+            StoryActor.Stranger,
+            StoryStepKind.Errand,
+            "Acepto",
+            _ =>
+            [
+                "Hay algo que no te conté. No todos en este mundo quieren que Kundun siga encerrado. Hay quienes lo adoran. Se hacen llamar los devotos, y se esconden en las ruinas del desierto de Tarkan.",
+                "Hace semanas que los sigo. Se reúnen en lo más profundo de la dungeon de Tarkan, y su jefe recibe órdenes de alguien. Quiero saber de quién.",
+                "Entra, acaba con su jefe y busca entre sus cosas: cualquier papel, cualquier marca. Yo no puedo entrar. Me conocen.",
+            ],
+            "Todavía no. Hazte más fuerte y vuelve a buscarme.",
+            "Artorias quemo la carta de los devotos.",
+            Objective: new(StoryObjectiveKind.FinishDungeon, 1, "Carta sin firma", "Completá la dungeon de Tarkan", DungeonNumber: TarkanDungeonNumber),
+            ProgressText: "Los devotos se esconden en la dungeon de Tarkan. Llega hasta el final y tráeme lo que encuentres en su jefe.",
+            TurnInText: _ =>
+            [
+                "Una carta. Sin firma, claro. Léela tú.",
+                "(La carta dice: «La dama de Lorencia agradece su devoción. El oro llegará con la próxima luna. Sigan debilitando el sello, como acordamos. Él volverá, y los que lo esperaron serán recordados.»)",
+                "(Artorias la lee dos veces. Después la acerca a una antorcha y la deja arder hasta que no queda nada.)",
+                "Ya sé quién es. Todavía no es momento. Si te lo digo ahora, harás algo de lo que te vas a arrepentir... y ella lo sabría antes de que cruzaras la puerta. Hazte fuerte. Cuando llegue la hora, vas a tener que elegir sabiendo la verdad.",
+            ],
+            TurnInLabel: "Continuar"),
+        new(
             ThirdMemory,
             "Recuerdos de Kalima III",
             StoryActor.Seer,
@@ -250,6 +347,9 @@ public static class StoryScript
     /// <returns>The text.</returns>
     public static string GetIdleText(StoryActor actor, int finishedStep) => actor switch
     {
+        StoryActor.Stranger when finishedStep >= Devotees => "Sigue renaciendo. La vidente de Kalima tiene cosas que mostrarte que yo no sabría contar.",
+        StoryActor.Stranger when finishedStep >= SunkenKingdom => "Ya sabes de dónde vengo. No pierdas el tiempo conmigo: el sello no espera.",
+        StoryActor.Lumen when finishedStep >= Ring => "Gracias otra vez por el anillo. Ahora anda, que el mundo no se va a recorrer solo.",
         StoryActor.Stranger when finishedStep >= EndOfFirstPart => "Lumen te habrá dicho cosas sobre mí. Júzgame por lo que has visto, no por lo que te cuenten. Volveremos a hablar cuando el viejo mundo te haya mostrado sus heridas.",
         StoryActor.Stranger when finishedStep >= Dungeon => "Hazte más fuerte. Nos queda poco tiempo, y un camino muy largo.",
         StoryActor.Stranger when finishedStep >= Devias => "El bosque de hielo te espera al norte. Vuelve cuando hayas visto a su reina.",

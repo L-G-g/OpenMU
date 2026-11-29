@@ -37,7 +37,7 @@ using MUnique.OpenMU.PlugIns;
 [PlugIn]
 [Display(Name = PlugInName, Description = PlugInDescription)]
 [Guid("7E4B1D93-2C6A-4F58-B3E7-9A1C5D8F2B46")]
-public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, IDisabledByDefault,
+public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, IAttackableGotKilledPlugIn, IDisabledByDefault,
     ISupportCustomConfiguration<StoryConfiguration>, ISupportDefaultCustomConfiguration
 {
     /// <summary>
@@ -133,6 +133,46 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new StoryConfiguration();
+
+    /// <inheritdoc />
+    public async ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
+    {
+        if (killed is not Monster { SummonedBy: null } monster
+            || monster.CurrentMap is not { } map)
+        {
+            return;
+        }
+
+        var killingPlayer = killer switch
+        {
+            Player player => player,
+            Monster { SummonedBy: { } owner } => owner,
+            _ => null,
+        };
+
+        if (killingPlayer is null)
+        {
+            return;
+        }
+
+        // The killer and the members of its party on the same map.
+        var players = killingPlayer.Party?.PartyList.OfType<Player>().Where(p => p.CurrentMap == killingPlayer.CurrentMap).ToList() ?? [];
+        if (!players.Contains(killingPlayer))
+        {
+            players.Add(killingPlayer);
+        }
+
+        var designation = monster.Definition.Designation.ValueInNeutralLanguage;
+        var mapNumber = (short)map.MapId;
+        foreach (var player in players)
+        {
+            await this.AdvanceMissionAsync(
+                player,
+                o => o.Kind == StoryObjectiveKind.KillMonster
+                     && o.Target == designation
+                     && (o.MapNumber < 0 || o.MapNumber == mapNumber)).ConfigureAwait(false);
+        }
+    }
 
     /// <inheritdoc />
     public async ValueTask WarpGateEnteringAsync(Player player, ExitGate targetGate, CancelEventArgs eventArgs)
@@ -306,6 +346,12 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             return SkillQuestMark.Locked;
         }
 
+        if (step.Kind == StoryStepKind.Errand && player.SelectedCharacter is { } character
+            && StoryProgress.GetFlags(character).HasFlag(StoryFlags.MissionAccepted))
+        {
+            return IsMissionDone(character, step) ? SkillQuestMark.Ready : SkillQuestMark.InProgress;
+        }
+
         // After the duel, the stranger owes the answer.
         return StoryScript.GetStep(step.Number - 1)?.Kind == StoryStepKind.Duel ? SkillQuestMark.Ready : SkillQuestMark.Available;
     }
@@ -335,6 +381,25 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
 
         var missing = this.GetMissingRequirement(player, step);
         lines.Add(new(missing is null ? SkillQuestTextColor.Gold : SkillQuestTextColor.Gray, $"Historia: {step.Chapter}"));
+        if (missing is null
+            && step is { Kind: StoryStepKind.Errand, Objective: { } objective }
+            && StoryProgress.GetFlags(character).HasFlag(StoryFlags.MissionAccepted))
+        {
+            var count = Math.Min(StoryProgress.GetMissionCount(character), objective.Count);
+            if (count < objective.Count)
+            {
+                lines.Add(new(SkillQuestTextColor.White, $"  {objective.ItemName}: {count}/{objective.Count}"));
+                lines.Add(new(SkillQuestTextColor.Gray, $"  {objective.Hint}"));
+            }
+            else
+            {
+                lines.Add(new(SkillQuestTextColor.Green, $"  {objective.ItemName}: {count}/{objective.Count}"));
+                lines.Add(new(SkillQuestTextColor.White, $"  Volvé con {GetActorName(step.Actor, StoryProgress.GetFinishedStep(character), false)} ({GetActorPlace(step)})"));
+            }
+
+            return;
+        }
+
         lines.Add(missing is null
             ? new(SkillQuestTextColor.White, $"  Hablá con {GetActorName(step.Actor, StoryProgress.GetFinishedStep(character), true)} ({GetActorPlace(step)})")
             : new(SkillQuestTextColor.Gray, $"  {missing}"));
@@ -463,19 +528,31 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             case StoryStepKind.Duel when buttonId == StoryButton.DuelId:
                 await this.StartDuelAsync(player, step, npc).ConfigureAwait(false);
                 break;
+            case StoryStepKind.Errand when buttonId == StoryButton.AcceptId:
+                await this.AcceptMissionAsync(player, step).ConfigureAwait(false);
+                break;
+            case StoryStepKind.Errand when buttonId == StoryButton.FinishId
+                                           && player.SelectedCharacter is { } errandCharacter
+                                           && StoryProgress.GetFlags(errandCharacter).HasFlag(StoryFlags.MissionAccepted)
+                                           && IsMissionDone(errandCharacter, step):
+                await this.FinishStepAsync(player, step).ConfigureAwait(false);
+                break;
             default:
                 break;
         }
     }
 
     /// <summary>
-    /// Remembers that the players finished the dungeon of Devias.
+    /// Remembers that a player finished a dungeon: the dungeon of Devias opens step 4, and missions may ask for others.
     /// </summary>
     /// <param name="player">The player who was in the dungeon when its last boss fell.</param>
+    /// <param name="dungeonNumber">The number of the dungeon.</param>
     /// <returns>The task.</returns>
-    public async ValueTask OnDungeonFinishedAsync(Player player)
+    public async ValueTask OnDungeonFinishedAsync(Player player, byte dungeonNumber)
     {
-        if (!IsStoryPlayer(player)
+        await this.AdvanceMissionAsync(player, o => o.Kind == StoryObjectiveKind.FinishDungeon && o.DungeonNumber == dungeonNumber).ConfigureAwait(false);
+        if (dungeonNumber != MiniGames.Dungeon.DungeonDefaults.DeviasDungeonNumber
+            || !IsStoryPlayer(player)
             || player.SelectedCharacter is not { } character
             || StoryProgress.GetFlags(character).HasFlag(StoryFlags.DungeonFinished)
             || !StoryProgress.AddFlag(player, StoryFlags.DungeonFinished))
@@ -645,6 +722,63 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         return $"Primero terminá \"{quest.Name.GetTranslation(player.Culture)}\" con {giver}";
     }
 
+    /// <summary>
+    /// Determines whether a character did what the objective of the mission of a step asks.
+    /// </summary>
+    private static bool IsMissionDone(Character character, StoryStep step)
+        => step.Objective is not { } objective || StoryProgress.GetMissionCount(character) >= objective.Count;
+
+    private async ValueTask AcceptMissionAsync(Player player, StoryStep step)
+    {
+        if (player.SelectedCharacter is not { } character
+            || StoryProgress.GetFlags(character).HasFlag(StoryFlags.MissionAccepted)
+            || !StoryProgress.AcceptMission(player))
+        {
+            return;
+        }
+
+        player.Logger.LogInformation("Story: {Character} accepted the mission of the step {Step} ({Chapter}).", character.Name, step.Number, step.Chapter);
+        await player.ShowBlueMessageAsync($"Mision aceptada: {RemoveAccents(step.Chapter)}.").ConfigureAwait(false);
+        await RefreshAsync(player).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Counts one more for the mission of a player, if it accepted it, isn't done yet, and its objective matches.
+    /// </summary>
+    private async ValueTask AdvanceMissionAsync(Player player, Func<StoryObjective, bool> matches)
+    {
+        if (!IsStoryPlayer(player)
+            || player.SelectedCharacter is not { } character
+            || this.GetNextStep(player) is not { Kind: StoryStepKind.Errand, Objective: { } objective } step
+            || !matches(objective)
+            || !StoryProgress.GetFlags(character).HasFlag(StoryFlags.MissionAccepted)
+            || IsMissionDone(character, step)
+            || this.GetMissingRequirement(player, step) is not null)
+        {
+            return;
+        }
+
+        var count = StoryProgress.GetMissionCount(character) + 1;
+        if (!StoryProgress.SetMissionCount(player, count))
+        {
+            return;
+        }
+
+        await player.ShowGoldenMessageAsync($"{RemoveAccents(objective.ItemName)}: {count}/{objective.Count}").ConfigureAwait(false);
+        if (count >= objective.Count)
+        {
+            var actor = GetActorName(step.Actor, StoryProgress.GetFinishedStep(character), false);
+            await player.ShowBlueMessageAsync($"Historia: volve con {actor} ({RemoveAccents(GetActorPlace(step))}).").ConfigureAwait(false);
+        }
+
+        await RefreshAsync(player).ConfigureAwait(false);
+    }
+
+    private static string RemoveAccents(string text)
+    {
+        return text.Replace('á', 'a').Replace('é', 'e').Replace('í', 'i').Replace('ó', 'o').Replace('ú', 'u').Replace('ñ', 'n');
+    }
+
     private static bool IsStoryPlayer(Player player)
     {
         return player is not OfflinePlayer
@@ -661,7 +795,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         _ => withArticle ? "el " + StoryScript.StrangerName : StoryScript.StrangerName,
     };
 
-    private static string GetActorPlace(StoryStep step) => step.Actor switch
+    private static string GetActorPlace(StoryStep step) => step.Place ?? step.Actor switch
     {
         StoryActor.Sebina => "Devias",
         StoryActor.Seer => $"entrada de Kalima {Math.Max(step.KalimaLevel, 1)}",
@@ -712,11 +846,43 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             return new StoryScene(title, StoryScript.Paginate([text]), [new(StoryButton.CloseId, "Cerrar")], missing);
         }
 
+        if (step.Kind == StoryStepKind.Errand)
+        {
+            return this.CreateErrandScene(player, character, step, title);
+        }
+
         var pages = StoryScript.Paginate(step.Text(CreateTextContext(player, character)));
         IReadOnlyList<StoryButton> buttons = step.Kind == StoryStepKind.Duel
             ? [new(StoryButton.DuelId, step.AcceptLabel), new(StoryButton.CloseId, "Volver más tarde")]
             : [new(StoryButton.FinishId, step.AcceptLabel)];
         return new StoryScene(title, pages, buttons, null);
+    }
+
+    /// <summary>
+    /// Creates the scene of a mission: the task with the button to accept it, what the actor says while the player isn't
+    /// done, or what it says when the player comes back with the objective done.
+    /// </summary>
+    private StoryScene CreateErrandScene(Player player, Character character, StoryStep step, string title)
+    {
+        if (!StoryProgress.GetFlags(character).HasFlag(StoryFlags.MissionAccepted))
+        {
+            var pages = StoryScript.Paginate(step.Text(CreateTextContext(player, character)));
+            return new StoryScene(title, pages, [new(StoryButton.AcceptId, step.AcceptLabel), new(StoryButton.CloseId, "Más tarde")], null);
+        }
+
+        if (!IsMissionDone(character, step) || step.TurnInText is null)
+        {
+            var objective = step.Objective!;
+            var count = Math.Min(StoryProgress.GetMissionCount(character), objective.Count);
+            return new StoryScene(
+                title,
+                StoryScript.Paginate([step.ProgressText ?? objective.Hint]),
+                [new(StoryButton.CloseId, "Cerrar")],
+                $"{objective.ItemName}: {count}/{objective.Count}");
+        }
+
+        var turnIn = StoryScript.Paginate(step.TurnInText(CreateTextContext(player, character)));
+        return new StoryScene(title, turnIn, [new(StoryButton.FinishId, step.TurnInLabel ?? "Continuar")], null);
     }
 
     private StoryScene CreateSeerScene(Player player, Character character, NonPlayerCharacter npc, StoryStep? step, string title)

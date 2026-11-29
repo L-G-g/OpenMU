@@ -52,9 +52,27 @@ public class StoryConfiguration
     public int SecondMemoryMinimumResets { get; set; } = 30;
 
     /// <summary>
-    /// Gets or sets the minimum resets of step 10, in which the seer of Kalima 3 shows the third memory.
+    /// Gets or sets the minimum resets of step 10, in which Artorias sends the player to Atlans.
     /// </summary>
-    [Display(Name = "Step 10 (seer of Kalima 3, third memory): minimum resets", Description = "The minimum resets to watch the third memory (the first seal, in the Lost Tower) with the seer at the entrance of Kalima 3. The seers of the deeper levels of Kalima show it too.")]
+    [Display(Name = "Step 10 (Artorias, the sunken kingdom): minimum resets", Description = "The minimum resets for the mission in which Artorias sends the player to Atlans for the scales of three Lizard King Elite.")]
+    public int SunkenKingdomMinimumResets { get; set; } = 33;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 11, in which Lumen asks for the ring of the Lost Tower.
+    /// </summary>
+    [Display(Name = "Step 11 (Lumen, the ring): minimum resets", Description = "The minimum resets for the mission in which Lumen asks for a ring which a Shadow Elite of the Lost Tower carries.")]
+    public int RingMinimumResets { get; set; } = 40;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 12, in which Artorias sends the player to the dungeon of Tarkan.
+    /// </summary>
+    [Display(Name = "Step 12 (Artorias, the devotees): minimum resets", Description = "The minimum resets for the mission in which Artorias sends the player to the dungeon of Tarkan, where a cult of Kundun gathers.")]
+    public int DevoteesMinimumResets { get; set; } = 52;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 13, in which the seer of Kalima 3 shows the third memory.
+    /// </summary>
+    [Display(Name = "Step 13 (seer of Kalima 3, third memory): minimum resets", Description = "The minimum resets to watch the third memory (the first seal, in the Lost Tower) with the seer at the entrance of Kalima 3. The seers of the deeper levels of Kalima show it too.")]
     public int ThirdMemoryMinimumResets { get; set; } = 75;
 
     /// <summary>
@@ -172,6 +190,9 @@ public class StoryConfiguration
         StoryScript.OldWorld => this.OldWorldMinimumResets,
         StoryScript.FirstMemory => this.FirstMemoryMinimumResets,
         StoryScript.SecondMemory => this.SecondMemoryMinimumResets,
+        StoryScript.SunkenKingdom => this.SunkenKingdomMinimumResets,
+        StoryScript.Ring => this.RingMinimumResets,
+        StoryScript.Devotees => this.DevoteesMinimumResets,
         StoryScript.ThirdMemory => this.ThirdMemoryMinimumResets,
         _ => 0,
     };
