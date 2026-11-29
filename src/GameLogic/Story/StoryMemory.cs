@@ -195,8 +195,17 @@ public sealed record StoryMemory(
     private const int FirstShadow = 8;
 
     private const int WeddingEntrance = 6;
+
+    private const int BrideStone = 0;
+    private const int BrideLemuria = 1;
+    private const int BrideSecneum = 2;
+    private const int BrideKundun = 3;
+    private const int BrideShadow = 4;
+    private const int BrideGaion = 5;
+    private const int BrideBreak = 5;
+    private const int BrideDrop = 11;
     private const int Groom = 0;
-    private const int Bride = 1;
+    private const int WeddingBride = 1;
     private const int Seliane = 2;
     private const int Daveth = 3;
     private const int Ilsa = 4;
@@ -244,6 +253,15 @@ public sealed record StoryMemory(
     [
         "Las piedras de este nivel están frías, y no por la profundidad. Guardan el recuerdo de un rito en una torre de fuego, la noche en que el Imperio encerró al titán.",
         "Ahí vas a escuchar un nombre que el Imperio quiso borrar. Mira con atención. ¿Te lo muestro?",
+    ];
+
+    /// <summary>
+    /// Gets what the seer says before it shows the <see cref="Bride"/> memory.
+    /// </summary>
+    public static IReadOnlyList<string> BrideSeerText { get; } =
+    [
+        "Aquí abajo las piedras tiemblan. Recuerdan una noche, poco después del sello, en que alguien bajó sola a lo más hondo de la torre. Buscaba a quien amaba, y no le importaba lo que tuviera que romper para encontrarlo.",
+        "Lo que viene después de esa noche lo pagaron muchos. ¿Te lo muestro?",
     ];
 
     /// <summary>
@@ -296,6 +314,11 @@ public sealed record StoryMemory(
     /// The skill which the mages of the <see cref="Seal"/> cast at Mephis: Aqua Beam.
     /// </summary>
     public const short AquaBeamSkill = 12;
+
+    /// <summary>
+    /// The skill which Lemuria casts at the stone in the <see cref="Bride"/>: Heal, the magic of an elf without a weapon.
+    /// </summary>
+    public const short HealSkill = 26;
 
     /// <summary>
     /// The skill which Etramu casts at Mephis when the seal closes: Lightning.
@@ -387,18 +410,18 @@ public sealed record StoryMemory(
             new(Bishop, "Mephis, Lemuria: el camino que los trajo hasta este altar empezó entre libros y hechizos, en una torre donde uno enseñaba y la otra aprendía. Hoy ese camino se vuelve uno solo."),
             new(Bishop, "Que el lazo que hoy los une sea más fuerte que cualquier sello y más duradero que cualquier hechizo."),
             new(Bishop, "Lemuria, ¿aceptas a Mephis como esposo, para caminar a su lado en la luz y en la oscuridad, hasta el final de tus días?"),
-            new(Bride, "Acepto. Hoy, mañana y siempre."),
+            new(WeddingBride, "Acepto. Hoy, mañana y siempre."),
             new(Bishop, "Mephis, ¿aceptas a Lemuria como esposa, para caminar a su lado en la luz y en la oscuridad, hasta el final de tus días?"),
             new(Groom, "Yo... ¡Ngh!", "Data\\Sound\\BodaPresencia.wav"),
-            new(Bride, "¡Mephis! ¿Qué te pasa? ¡Mírame!"),
+            new(WeddingBride, "¡Mephis! ¿Qué te pasa? ¡Mírame!"),
             new(Groom, "Esa presencia... La siento bajo la tierra, como una marea negra que sube. Es Secneum. Está despertando."),
             new(Groom, "Lemuria... perdóname, mi amor. Tengo un deber que cumplir, y no puede esperar."),
-            new(Bride, "¿Un deber? ¡Mephis, es nuestra boda! ¡No te vayas!"),
+            new(WeddingBride, "¿Un deber? ¡Mephis, es nuestra boda! ¡No te vayas!"),
             new(Groom, "Perdóname."),
-            new(Bride, "No... no, no... ¡Mephis!", "Data\\Sound\\BodaLlanto.wav"),
-            new(Bride, "Te esperé toda mi vida... y te vas así, sin mirar atrás..."),
-            new(Bride, "No. No voy a perderte. No me importa lo que cueste ni cuánto tenga que esperar. Te juro que no voy a perderte."),
-            new(Bride, "Espérame, Mephis."),
+            new(WeddingBride, "No... no, no... ¡Mephis!", "Data\\Sound\\BodaLlanto.wav"),
+            new(WeddingBride, "Te esperé toda mi vida... y te vas así, sin mirar atrás..."),
+            new(WeddingBride, "No. No voy a perderte. No me importa lo que cueste ni cuánto tenga que esperar. Te juro que no voy a perderte."),
+            new(WeddingBride, "Espérame, Mephis."),
         ],
         "Volver a Kalima",
         "Data\\Sound\\BodaSusurros.wav", // files of the PeroniaMU client, not of the original one
@@ -421,9 +444,9 @@ public sealed record StoryMemory(
             new(17, Groom, StoryMemoryCueKind.Leave, new Point(30, 26)),
 
             // She falls on her knees and cries there (the animation of crying would get her up), then gets up and follows him.
-            new(18, Bride, StoryMemoryCueKind.Animate, Animation: KneelAnimation, Holds: true),
-            new(20, Bride, StoryMemoryCueKind.StandUp),
-            new(21, Bride, StoryMemoryCueKind.Leave, new Point(30, 25)),
+            new(18, WeddingBride, StoryMemoryCueKind.Animate, Animation: KneelAnimation, Holds: true),
+            new(20, WeddingBride, StoryMemoryCueKind.StandUp),
+            new(21, WeddingBride, StoryMemoryCueKind.Leave, new Point(30, 25)),
         ]);
 
     /// <summary>
@@ -541,6 +564,77 @@ public sealed record StoryMemory(
             new(18, FirstMage + 2, StoryMemoryCueKind.StandUp),
             new(18, FirstMage + 3, StoryMemoryCueKind.StandUp),
             new(23, SealMuren, StoryMemoryCueKind.Leave, new Point(21, 213)),
+        ],
+        SealStageLevel);
+
+    /// <summary>
+    /// Gets the fourth memory (shown in Kalima 4): Lemuria goes down alone to the stone of Mephis in the hall of the four
+    /// pits, breaks it, and finds that the one who wakes up talks with the voice of Secneum. A drop of the titan goes into
+    /// her (that's why she's immortal), and the war horn of Gaion sounds above.
+    /// </summary>
+    /// <remarks>
+    /// The hall and the camera of the <see cref="Seal"/>. The stone is an actor who is stone from the first line on; when it
+    /// breaks, it disappears and another actor, the awake Kundun, takes its place (cinematicas.dll keeps a stone per object).
+    /// </remarks>
+    public static StoryMemory Bride { get; } = new(
+        "Hace mil años, en lo más hondo de la Torre Perdida...",
+        new Point(27, 212),
+        new StoryMemoryCamera(new Point(28, 212), 218, 0, 48.5f, 1500),
+        [
+            // The stone: Mephis on his knees, as the seal left him.
+            new StoryMemoryActor("Piedra", "Mephis", SpectreKind.Mage, 13, [(7, 3), (8, 3), (9, 3), (10, 3), (11, 3)], new Point(30, 212), new Point(25, 212)),
+
+            // Guardian set, like at the wedding. She comes down from the west.
+            new StoryMemoryActor("Lemuria", "Lemuria", SpectreKind.Elf, 13, [(7, 14), (8, 14), (9, 14), (10, 14), (11, 14)], new Point(22, 212), new Point(30, 212)),
+
+            new StoryMemoryActor("Secneum", "Secneum", SpectreKind.Mage, 0, [], new Point(30, 212), new Point(30, 212), IsVoice: true),
+
+            // What wakes up where the stone was.
+            new StoryMemoryActor("Kundun", "Mephis", SpectreKind.Mage, 13, [(7, 3), (8, 3), (9, 3), (10, 3), (11, 3)], new Point(30, 212), new Point(27, 212), EntersAtLine: BrideBreak),
+
+            // The drop of the titan, which rises from a pit and goes into her.
+            new StoryMemoryActor("Gota", "Sombra", SpectreKind.Mage, 0, [], new Point(32, 209), new Point(28, 212), EntersAtLine: BrideDrop, NpcNumber: ShadowLookNumber),
+
+            new StoryMemoryActor("Gaion", "General Gaion", SpectreKind.Warrior, 0, [], new Point(22, 212), new Point(30, 212), IsVoice: true),
+        ],
+        [
+            new(BrideLemuria, "Mephis... Tres lunas bajando sola esta escalera, y siempre te encuentro igual. De rodillas, de piedra, con los ojos cerrados."),
+            new(BrideLemuria, "Pero yo te escucho. Cada noche me llamas desde la piedra. Dices mi nombre como lo decías en la torre, cuando yo era tu aprendiz."),
+            new(BrideLemuria, "Etramu dice que si rompo el sello, el mundo se acaba. Que se acabe. El mundo nunca hizo nada por nosotros."),
+            new(BrideLemuria, "Te juré en el altar que no iba a perderte. No me importa lo que cueste."),
+            new(BrideLemuria, "¡Despierta, Mephis!"),
+            new(BrideKundun, "Le... mu... ria..."),
+            new(BrideSecneum, "Mil gracias, pequeña. Llevo una eternidad esperando que alguien me abriera la puerta."),
+            new(BrideLemuria, "¿Mephis? Esa... esa no es tu voz."),
+            new(BrideSecneum, "Tu Mephis duerme. Yo no. Y ahora ninguna piedra me detiene."),
+            new(BrideLemuria, "¡No! ¡Devuélvemelo! ¡Mephis, sé que estás ahí!"),
+            new(BrideKundun, "Lemuria... huye..."),
+            new(BrideSecneum, "Llévate un recuerdo de esta noche, pequeña. Una gota de mí. Así nunca vas a olvidar lo que hiciste."),
+            new(BrideLemuria, "¡Ah...! Está fría... La siento por dentro, como hielo en las venas..."),
+            new(BrideSecneum, "Vivirás mientras yo viva. Mil años, diez mil... Tendrás tiempo de sobra para arrepentirte."),
+            new(BrideGaion, "(Un cuerno de guerra suena en lo alto de la torre.) ¡Guardia imperial, conmigo! ¡Que nada salga de esa sala!"),
+            new(BrideLemuria, "Gaion... No... ¿Qué hice?"),
+        ],
+        "Volver a Kalima",
+        null,
+        [
+            // The stone is there from the start: on his knees, and stone at once.
+            new(0, BrideStone, StoryMemoryCueKind.Animate, Animation: KneelAnimation, Holds: true),
+            new(0, BrideStone, StoryMemoryCueKind.Petrify, Seconds: 0.1f),
+            new(0, BrideLemuria, StoryMemoryCueKind.Walk, new Point(27, 212)),
+
+            // She breaks the stone; it disappears where the awake one stands up.
+            new(4, BrideLemuria, StoryMemoryCueKind.Cast, TargetActor: BrideStone, Skill: HealSkill),
+            new(BrideBreak, BrideStone, StoryMemoryCueKind.Leave, new Point(30, 212)),
+
+            // She steps back when the voice isn't his, and falls on her knees when the drop goes into her.
+            new(7, BrideLemuria, StoryMemoryCueKind.Walk, new Point(25, 212)),
+            new(10, BrideKundun, StoryMemoryCueKind.Turn, new Point(25, 212)),
+            new(BrideDrop, BrideShadow, StoryMemoryCueKind.Leave, new Point(26, 212)),
+            new(12, BrideLemuria, StoryMemoryCueKind.Animate, Animation: KneelAnimation, Holds: true),
+
+            // The horn: the awake one turns to the stairs.
+            new(14, BrideKundun, StoryMemoryCueKind.Turn, new Point(21, 212)),
         ],
         SealStageLevel);
 }

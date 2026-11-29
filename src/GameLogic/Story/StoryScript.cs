@@ -110,6 +110,16 @@ public static class StoryScript
     public const int Confession = 16;
 
     /// <summary>
+    /// The number of the step of the fourth memory (Lemuria breaks the stone), which the seer of Kalima 4 shows.
+    /// </summary>
+    public const int FourthMemory = 17;
+
+    /// <summary>
+    /// The number of the step in which Sebina sends the player to the dungeon of Kanturu for the diary of Etramu.
+    /// </summary>
+    public const int EtramuDiary = 18;
+
+    /// <summary>
     /// The number of the last step of the first part, in which Lumen opens the old world.
     /// </summary>
     public const int EndOfFirstPart = OldWorld;
@@ -137,6 +147,11 @@ public static class StoryScript
     /// The number of the dungeon of Tarkan (see <c>DungeonDefaults.TarkanDungeonNumber</c>).
     /// </summary>
     private const byte TarkanDungeonNumber = 2;
+
+    /// <summary>
+    /// The number of the dungeon of Kanturu Ruins (see <c>DungeonDefaults.KanturuDungeonNumber</c>).
+    /// </summary>
+    private const byte KanturuDungeonNumber = 3;
 
     private const short LostTowerNumber = 4;
 
@@ -437,6 +452,41 @@ public static class StoryScript
                 "Cuando llegue el día, vas a tener que elegir. Artorias quiere destruirlo. Yo quiero traerlo de vuelta. Los dos tenemos razón, y ese es el problema.",
             ],
             TurnInLabel: "Continuar"),
+        new(
+            FourthMemory,
+            "Recuerdos de Kalima IV",
+            StoryActor.Seer,
+            StoryStepKind.Memory,
+            "Ver el recuerdo",
+            _ => StoryMemory.BrideSeerText,
+            "Las piedras de este nivel todavía no me hablan de ti. Vuelve cuando estés listo.",
+            "Viste el cuarto recuerdo de Kalima.",
+            StoryMemory.Bride,
+            4),
+        new(
+            EtramuDiary,
+            "El diario de Etramu",
+            StoryActor.Sebina,
+            StoryStepKind.Errand,
+            "Acepto",
+            c =>
+            [
+                $"Volviste, {c.PlayerName}. Tengo noticias, y no son buenas. El sello de Etramu se debilita más rápido de lo que mi familia calculaba. Lo siento en las velas del templo: ya no arden derecho.",
+                "Mi antepasado tenía un observatorio en las ruinas de Kanturu, lejos de los ojos del Imperio. Allí escribía lo que no se atrevía a decir en voz alta. Si dejó instrucciones para el día en que el sello se agotara, están en su diario.",
+                $"Las ruinas están tomadas por las máquinas de guerra de Kanturu. Completa su dungeon y tráeme el diario. Y, {c.PlayerName}... no se lo muestres a nadie hasta que yo lo lea.",
+            ],
+            "Que la Luz te acompañe. Todavía no es momento de que hablemos.",
+            "Recuperaste el diario de Etramu.",
+            Objective: new(StoryObjectiveKind.FinishDungeon, 1, "Diario de Etramu", "Completá la dungeon de Kanturu", DungeonNumber: KanturuDungeonNumber),
+            ProgressText: "El observatorio de Etramu está en lo profundo de las ruinas de Kanturu. Completa su dungeon y tráeme el diario.",
+            TurnInText: _ =>
+            [
+                "El diario... Tiene su sello en la tapa. Déjame leerlo.",
+                "(Sebina pasa las páginas en silencio. Al llegar a la última, se detiene. Está quemada a la mitad.)",
+                "Escucha lo que dice: «No se lo puede matar sin liberarlo. No se lo puede liberar sin perderlo. Solo queda una puerta...» Y nada más. El fuego se llevó el resto.",
+                "No sé qué puerta es. Y hasta que lo sepa, esto no sale de aquí. Ni Artorias ni Lumen deben leerlo: cada uno haría con la mitad de la verdad algo peor que con ninguna.",
+            ],
+            TurnInLabel: "Continuar"),
     ];
 
     /// <summary>
@@ -457,6 +507,7 @@ public static class StoryScript
         StoryActor.Stranger when finishedStep >= Dungeon => "Hazte más fuerte. Nos queda poco tiempo, y un camino muy largo.",
         StoryActor.Stranger when finishedStep >= Devias => "El bosque de hielo te espera al norte. Vuelve cuando hayas visto a su reina.",
         StoryActor.Stranger => "No tengo nada que decirte. Todavía.",
+        StoryActor.Sebina when finishedStep >= EtramuDiary => "La última página del diario me quita el sueño. Si encuentras algo más de Etramu, tráemelo.",
         StoryActor.Sebina => "Que la Luz te acompañe.",
         StoryActor.Seer => "Las piedras de este lugar todavía no me muestran nada para ti. Sigue tu camino; cuando estés listo, me hablarán.",
         _ => "Anda, que el mundo no se va a recorrer solo.",

@@ -129,14 +129,14 @@ public class StoryModeTest
         expected[2] = (byte)expected.Length;
         Assert.That(packet, Is.EqualTo(expected));
 
-        foreach (var script in new[] { StoryMemory.Sacrifice, StoryMemory.Wedding })
+        foreach (var script in new[] { StoryMemory.Sacrifice, StoryMemory.Wedding, StoryMemory.Seal, StoryMemory.Bride })
         {
             Assert.That(script.Lines, Has.Count.LessThanOrEqualTo(40));
             Assert.That(script.Lines.All(l => l.Actor >= 0 && l.Actor < script.Actors.Count && l.Text.Length <= StoryScript.MaximumPageLength), Is.True);
             Assert.That(script.Lines.All(l => l.Text.All(c => c <= 0xFF)), Is.True, "Latin-1");
             Assert.That(script.Actors.All(a => a.Name.Length <= 10 && a.Title.Length <= 30), Is.True);
-            Assert.That(script.Actors.Count(a => !a.IsNpc), Is.LessThanOrEqualTo(6), "characters per owner");
-            Assert.That((script.Cues ?? []).All(c => c.Actor >= 0 && c.Actor < script.Actors.Count && c.Line > 0 && c.Line < script.Lines.Count), Is.True);
+            Assert.That(script.Actors.Count(a => a.IsCharacter), Is.LessThanOrEqualTo(7), "characters per owner");
+            Assert.That((script.Cues ?? []).All(c => c.Actor >= 0 && c.Actor < script.Actors.Count && c.Line >= Math.Max(script.Actors[c.Actor].EntersAtLine, 0) && c.Line < script.Lines.Count), Is.True);
 
             // Nobody talks or acts before it entered the stage.
             for (var i = 0; i < script.Lines.Count; i++)

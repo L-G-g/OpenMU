@@ -196,6 +196,18 @@ public class StoryConfiguration
     public int ConfessionMinimumResets { get; set; } = 110;
 
     /// <summary>
+    /// Gets or sets the minimum resets of step 17, in which the seer of Kalima 4 shows the fourth memory.
+    /// </summary>
+    [Display(Name = "Step 17 (seer of Kalima 4, fourth memory): minimum resets", Description = "The minimum resets to watch the fourth memory (Lemuria breaks the stone, in the Lost Tower) with the seer at the entrance of Kalima 4. The seers of the deeper levels of Kalima show it too.")]
+    public int FourthMemoryMinimumResets { get; set; } = 150;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 18, in which Sebina sends the player to the dungeon of Kanturu.
+    /// </summary>
+    [Display(Name = "Step 18 (Sebina, the diary of Etramu): minimum resets", Description = "The minimum resets for the mission in which Sebina sends the player to the dungeon of Kanturu for the diary of Etramu.")]
+    public int EtramuDiaryMinimumResets { get; set; } = 160;
+
+    /// <summary>
     /// Gets or sets the level of Artorias in the duel of step 15.
     /// </summary>
     [Display(Name = "Artorias (step 15): level", Description = "The level of Artorias in the second duel.")]
@@ -239,6 +251,8 @@ public class StoryConfiguration
         StoryScript.RunedilSpell => this.RunedilSpellMinimumResets,
         StoryScript.SonOfGaion => this.SonOfGaionMinimumResets,
         StoryScript.Confession => this.ConfessionMinimumResets,
+        StoryScript.FourthMemory => this.FourthMemoryMinimumResets,
+        StoryScript.EtramuDiary => this.EtramuDiaryMinimumResets,
         _ => 0,
     };
 
