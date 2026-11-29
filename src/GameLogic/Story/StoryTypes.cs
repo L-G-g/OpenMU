@@ -80,7 +80,25 @@ public enum StoryObjectiveKind
     /// Be in the dungeon number <see cref="StoryObjective.DungeonNumber"/> (normal or extreme) when its last boss falls.
     /// </summary>
     FinishDungeon,
+
+    /// <summary>
+    /// Kill the leaders of the <see cref="StoryObjective.Foes"/>, which the story summons for the player at
+    /// <see cref="StoryObjective.SpotX"/>, <see cref="StoryObjective.SpotY"/> on the map <see cref="StoryObjective.MapNumber"/> while the mission is in progress.
+    /// The <see cref="StoryObjective.Count"/> is the number of the foes.
+    /// </summary>
+    SummonedFoes,
 }
+
+/// <summary>
+/// A foe which the story summons for a mission of the kind <see cref="StoryObjectiveKind.SummonedFoes"/>: a leader,
+/// which the client shows as a boss, with its escort of normal monsters.
+/// </summary>
+/// <param name="Leader">The number of the monster of the leader.</param>
+/// <param name="HealthMultiplier">The multiplier for the maximum health of the leader.</param>
+/// <param name="CombatMultiplier">The multiplier for the damage and the defense of the leader.</param>
+/// <param name="Escort">The number of the monster of the escort, or 0 for none.</param>
+/// <param name="EscortCount">How many monsters escort the leader.</param>
+public sealed record StoryFoe(short Leader, float HealthMultiplier = 1, float CombatMultiplier = 1, short Escort = 0, int EscortCount = 0);
 
 /// <summary>
 /// The objective of a mission (<see cref="StoryStepKind.Errand"/>): each kill or finished dungeon gives the player one
@@ -94,6 +112,9 @@ public enum StoryObjectiveKind
 /// <param name="Target">The designation of the monster, for <see cref="StoryObjectiveKind.KillMonster"/>.</param>
 /// <param name="MapNumber">The number of the map of the monster, for <see cref="StoryObjectiveKind.KillMonster"/>; -1 for every map.</param>
 /// <param name="DungeonNumber">The number of the dungeon, for <see cref="StoryObjectiveKind.FinishDungeon"/>.</param>
+/// <param name="Foes">The foes, for <see cref="StoryObjectiveKind.SummonedFoes"/>.</param>
+/// <param name="SpotX">The x coordinate of the place where the <paramref name="Foes"/> appear.</param>
+/// <param name="SpotY">The y coordinate of the place where the <paramref name="Foes"/> appear.</param>
 public sealed record StoryObjective(
     StoryObjectiveKind Kind,
     int Count,
@@ -101,7 +122,10 @@ public sealed record StoryObjective(
     string Hint,
     string? Target = null,
     short MapNumber = -1,
-    byte DungeonNumber = 0);
+    byte DungeonNumber = 0,
+    IReadOnlyList<StoryFoe>? Foes = null,
+    byte SpotX = 0,
+    byte SpotY = 0);
 
 /// <summary>
 /// The flags of a character in the story mode, kept in the attribute <see cref="Attributes.Stats.StoryFlags"/>.

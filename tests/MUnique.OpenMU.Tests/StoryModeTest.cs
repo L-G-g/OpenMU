@@ -129,7 +129,7 @@ public class StoryModeTest
         expected[2] = (byte)expected.Length;
         Assert.That(packet, Is.EqualTo(expected));
 
-        foreach (var script in new[] { StoryMemory.Sacrifice, StoryMemory.Wedding, StoryMemory.Seal, StoryMemory.Bride })
+        foreach (var script in new[] { StoryMemory.Sacrifice, StoryMemory.Wedding, StoryMemory.Seal, StoryMemory.Bride, StoryMemory.LastStand, StoryMemory.ThousandYears })
         {
             Assert.That(script.Lines, Has.Count.LessThanOrEqualTo(40));
             Assert.That(script.Lines.All(l => l.Actor >= 0 && l.Actor < script.Actors.Count && l.Text.Length <= StoryScript.MaximumPageLength), Is.True);

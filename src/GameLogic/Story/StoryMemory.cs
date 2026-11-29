@@ -204,6 +204,20 @@ public sealed record StoryMemory(
     private const int BrideGaion = 5;
     private const int BrideBreak = 5;
     private const int BrideDrop = 11;
+
+    private const int StandKundun = 0;
+    private const int StandGaion = 1;
+    private const int StandGuard = 2;
+    private const int StandArtorias = 4;
+    private const int StandSecneum = 5;
+
+    private const int SealedKundun = 0;
+    private const int SealedEtramu = 1;
+    private const int SealedMuren = 2;
+    private const int SealedMage = 3;
+    private const int SealedSecneum = 5;
+    private const int SealedLemuria = 6;
+    private const int SealedLemuriaEnters = 15;
     private const int Groom = 0;
     private const int WeddingBride = 1;
     private const int Seliane = 2;
@@ -262,6 +276,24 @@ public sealed record StoryMemory(
     [
         "Aquí abajo las piedras tiemblan. Recuerdan una noche, poco después del sello, en que alguien bajó sola a lo más hondo de la torre. Buscaba a quien amaba, y no le importaba lo que tuviera que romper para encontrarlo.",
         "Lo que viene después de esa noche lo pagaron muchos. ¿Te lo muestro?",
+    ];
+
+    /// <summary>
+    /// Gets what the seer says before it shows the <see cref="LastStand"/> memory.
+    /// </summary>
+    public static IReadOnlyList<string> GaionSeerText { get; } =
+    [
+        "Estas piedras huelen a hierro. Recuerdan la noche del cuerno de guerra: un general que bajó a la torre con lo que le quedaba de guardia, para que nada saliera de esa sala.",
+        "Y recuerdan a un muchacho que no debía estar allí. ¿Te lo muestro?",
+    ];
+
+    /// <summary>
+    /// Gets what the seer says before it shows the <see cref="ThousandYears"/> memory.
+    /// </summary>
+    public static IReadOnlyList<string> ThousandYearsSeerText { get; } =
+    [
+        "Este nivel no es tierra como la de arriba. Es tierra arrancada. ¿Nunca te preguntaste por qué Kalima flota sobre la nada?",
+        "Te lo dije la primera vez: Kalima no es un lugar, es una herida. Ahora vas a ver quién la abrió. ¿Te lo muestro?",
     ];
 
     /// <summary>
@@ -635,6 +667,149 @@ public sealed record StoryMemory(
 
             // The horn: the awake one turns to the stairs.
             new(14, BrideKundun, StoryMemoryCueKind.Turn, new Point(21, 212)),
+        ],
+        SealStageLevel);
+
+    /// <summary>
+    /// Gets the fifth memory (shown in Kalima 5): the general Gaion and the last of the imperial guard stop the awakened
+    /// Kundun in the hall of the four pits. Kundun talks with the voice of Mephis, Gaion hesitates for a moment, and that
+    /// moment kills him, while his young son Artorias watches from the far end of the hall.
+    /// </summary>
+    /// <remarks>
+    /// The hall and the camera of the <see cref="Seal"/>; it follows the <see cref="Bride"/>: Kundun stands where the stone
+    /// was and looks to the stairs (west), where Gaion comes down.
+    /// </remarks>
+    public static StoryMemory LastStand { get; } = new(
+        "Hace mil años, la noche del cuerno de guerra...",
+        new Point(27, 212),
+        new StoryMemoryCamera(new Point(28, 212), 218, 0, 48.5f, 1500),
+        [
+            new StoryMemoryActor("Kundun", "Mephis", SpectreKind.Mage, 13, [(7, 3), (8, 3), (9, 3), (10, 3), (11, 3)], new Point(30, 212), new Point(21, 212)),
+
+            // Great Dragon set; he and his two guards come down from the stairs.
+            new StoryMemoryActor("Gaion", "General Gaion", SpectreKind.Warrior, 13, [(7, 21), (8, 21), (9, 21), (10, 21), (11, 21), (0, 14)], new Point(22, 212), new Point(30, 212)),
+            new StoryMemoryActor("Guardia1", "Guardia imperial", SpectreKind.Warrior, 9, [(7, 9), (8, 9), (9, 9), (10, 9), (11, 9), (0, 5)], new Point(22, 211), new Point(30, 212)),
+            new StoryMemoryActor("Guardia2", "Guardia imperial", SpectreKind.Warrior, 9, [(7, 9), (8, 9), (9, 9), (10, 9), (11, 9), (0, 5)], new Point(22, 213), new Point(30, 212)),
+
+            // The boy, at the far end of the north walkway: Leather set, no weapon.
+            new StoryMemoryActor("Artorias", "Artorias", SpectreKind.Warrior, 0, [(7, 5), (8, 5), (9, 5), (10, 5), (11, 5)], new Point(30, 217), new Point(30, 212)),
+
+            new StoryMemoryActor("Secneum", "Secneum", SpectreKind.Mage, 0, [], new Point(30, 212), new Point(30, 212), IsVoice: true),
+        ],
+        [
+            new(StandGaion, "¡Guardia imperial, en formación! Que nada salga de esta sala."),
+            new(StandSecneum, "Más insectos. Bajan de a uno, como si así doliera menos."),
+            new(StandGaion, "Mephis. Sé que sigues ahí dentro. Te vi ofrecerte en el trono cuando nadie más se atrevía."),
+            new(StandKundun, "Gai... on..."),
+            new(StandArtorias, "(Al fondo de la sala, escondido, un muchacho mira sin respirar.) Padre..."),
+            new(StandGaion, "¡Al frente! ¡Ahora!"),
+            new(StandSecneum, "¿Esto es lo que queda del Imperio?"),
+            new(StandGaion, "¡No! ¡Atrás, los dos!"),
+            new(StandGaion, "Mephis, escúchame. Si todavía eres tú, apártate. Déjame terminar con esto."),
+            new(StandKundun, "Gaion... no me dejes salir."),
+            new(StandGaion, "(El general baja la espada un instante.) ...Viejo amigo."),
+            new(StandSecneum, "Un segundo, general. Eso cuesta un corazón blando."),
+            new(StandArtorias, "¡Padre! ¡No!"),
+            new(StandGaion, "Artorias... no te acerques. Vive. Y termina... lo que yo no pude."),
+            new(StandKundun, "Perdóname... Gaion..."),
+            new(StandSecneum, "Corre, cachorro. Algún día nos volveremos a ver."),
+            new(StandArtorias, "Lo juro, padre. Aunque tenga que esperar mil años."),
+        ],
+        "Volver a Kalima",
+        null,
+        [
+            // They come down the stairs before the first line.
+            new(0, StandGaion, StoryMemoryCueKind.Walk, new Point(25, 212)),
+            new(0, StandGuard, StoryMemoryCueKind.Walk, new Point(25, 211)),
+            new(0, StandGuard + 1, StoryMemoryCueKind.Walk, new Point(25, 213)),
+
+            // The guards charge, and fall.
+            new(5, StandGuard, StoryMemoryCueKind.Walk, new Point(28, 211)),
+            new(5, StandGuard + 1, StoryMemoryCueKind.Walk, new Point(28, 213)),
+            new(6, StandKundun, StoryMemoryCueKind.Cast, TargetActor: StandGuard, Skill: LightningSkill),
+            new(6, StandGuard, StoryMemoryCueKind.Animate, Animation: KneelAnimation, Holds: true),
+            new(7, StandKundun, StoryMemoryCueKind.Cast, TargetActor: StandGuard + 1, Skill: LightningSkill),
+            new(7, StandGuard + 1, StoryMemoryCueKind.Animate, Animation: KneelAnimation, Holds: true),
+
+            // Gaion steps forward, hesitates, and the titan strikes.
+            new(8, StandGaion, StoryMemoryCueKind.Walk, new Point(27, 212)),
+            new(11, StandKundun, StoryMemoryCueKind.Cast, TargetActor: StandGaion, Skill: AquaBeamSkill),
+            new(11, StandGaion, StoryMemoryCueKind.Animate, Animation: KneelAnimation, Holds: true),
+
+            // The boy runs a step towards his father; Kundun turns to him.
+            new(12, StandArtorias, StoryMemoryCueKind.Walk, new Point(30, 215)),
+            new(15, StandKundun, StoryMemoryCueKind.Turn, new Point(30, 215)),
+        ],
+        SealStageLevel);
+
+    /// <summary>
+    /// Gets the sixth memory (shown in Kalima 6): Etramu, the emperor and two mages seal Kundun below the Lost Tower for a
+    /// thousand years. The rite tears pieces of land out of the world (Kalima is born), the emperor orders to found Lorencia
+    /// and to forget, and Lemuria watches from the stairs and flees alone.
+    /// </summary>
+    /// <remarks>
+    /// The hall and the camera of the <see cref="Seal"/>. Kundun sinks into the seal: he disappears at his spot.
+    /// </remarks>
+    public static StoryMemory ThousandYears { get; } = new(
+        "Hace mil años, después de la muerte de Gaion...",
+        new Point(27, 212),
+        new StoryMemoryCamera(new Point(28, 212), 218, 0, 48.5f, 1500),
+        [
+            new StoryMemoryActor("Kundun", "Mephis", SpectreKind.Mage, 13, [(7, 3), (8, 3), (9, 3), (10, 3), (11, 3)], new Point(30, 212), new Point(25, 212)),
+            new StoryMemoryActor("Etramu", "Etramu Renos", SpectreKind.Mage, 13, [(7, 30), (8, 30), (9, 30), (10, 30), (11, 30), (5, 13)], new Point(25, 212), new Point(30, 212)),
+            new StoryMemoryActor("Muren", "Emperador Muren", SpectreKind.Lord, 13, [(7, 38), (8, 38), (9, 38), (10, 38), (11, 38)], new Point(24, 213), new Point(30, 212)),
+
+            // The two mages of the Empire who are left, at two of the pits.
+            new StoryMemoryActor("Mago1", "Mago del Imperio", SpectreKind.Mage, 9, [(7, 7), (8, 7), (9, 7), (10, 7), (11, 7), (5, 4)], new Point(29, 209), new Point(30, 212)),
+            new StoryMemoryActor("Mago2", "Mago del Imperio", SpectreKind.Mage, 9, [(7, 7), (8, 7), (9, 7), (10, 7), (11, 7), (5, 4)], new Point(31, 215), new Point(30, 212)),
+
+            new StoryMemoryActor("Secneum", "Secneum", SpectreKind.Mage, 0, [], new Point(30, 212), new Point(30, 212), IsVoice: true),
+
+            // Guardian set, like at the wedding; she appears at the stairs at the end.
+            new StoryMemoryActor("Lemuria", "Lemuria", SpectreKind.Elf, 13, [(7, 14), (8, 14), (9, 14), (10, 14), (11, 14)], new Point(21, 211), new Point(30, 212), EntersAtLine: SealedLemuriaEnters),
+        ],
+        [
+            new(SealedEtramu, "¡Rápido, antes de que termine de despertar! Magos, a las fosas que siguen encendidas."),
+            new(SealedMuren, "Gaion cayó. La mitad de mi guardia cayó con él. Etramu, dime que esta vez va a resistir."),
+            new(SealedEtramu, "No puedo matarlo, majestad. Si rompo el cuerpo, el titán queda libre. Solo puedo encerrarlo otra vez, más hondo."),
+            new(SealedSecneum, "Otra vez las cadenas. Qué poca imaginación tienen los hombres."),
+            new(SealedKundun, "Etramu... hazlo... no te detengas por mí."),
+            new(SealedEtramu, "Te lo prometo, amigo. Este sello lo voy a pagar con todo lo que tengo."),
+            new(SealedEtramu, "Por la sangre del Imperio y la luz de las cuatro fosas: duerme bajo esta torre mil años, ni un día más."),
+            new(SealedSecneum, "¿Mil años? Para mí es un parpadeo. Los esperaré."),
+            new(SealedMuren, "¿Qué es ese temblor? ¡La torre entera se mueve!"),
+            new(SealedEtramu, "Es el precio del rito. El sello necesita tierra donde agarrarse, y la está arrancando del mundo."),
+            new(SealedEtramu, "Pedazos enteros de nuestra tierra se desprenden y caen a la nada. Allí quedará una herida que no se va a cerrar nunca."),
+            new(SealedMuren, "Entonces que nadie la encuentre. Que nadie recuerde este día."),
+            new(SealedMuren, "Levantaremos una ciudad nueva, lejos de esta torre. Se llamará Lorencia. Y quien hable de Mephis, del titán o de este lugar será desterrado."),
+            new(SealedEtramu, "Majestad, si borramos la memoria, dentro de mil años nadie sabrá qué hacer cuando el sello se agote."),
+            new(SealedMuren, "Dentro de mil años no estaremos aquí para verlo. Es una orden, Etramu."),
+            new(SealedEtramu, "(En voz baja.) Entonces lo escribiré donde nadie mire."),
+            new(SealedLemuria, "(Desde la escalera, una mujer lo vio todo.) Mil años... Te esperaré, Mephis. Aunque tenga que esperar sola."),
+        ],
+        "Volver a Kalima",
+        null,
+        [
+            // The chains of light.
+            new(3, SealedEtramu, StoryMemoryCueKind.Chain, TargetActor: SealedKundun),
+            new(3, SealedMage, StoryMemoryCueKind.Chain, TargetActor: SealedKundun),
+            new(3, SealedMage + 1, StoryMemoryCueKind.Chain, TargetActor: SealedKundun),
+
+            // The words of the seal: he falls on his knees, and all of them cast at him.
+            new(6, SealedKundun, StoryMemoryCueKind.Animate, Animation: KneelAnimation, Holds: true),
+            new(6, SealedEtramu, StoryMemoryCueKind.Cast, TargetActor: SealedKundun, Skill: LightningSkill),
+            new(6, SealedMage, StoryMemoryCueKind.Cast, TargetActor: SealedKundun, Skill: AquaBeamSkill),
+            new(6, SealedMage + 1, StoryMemoryCueKind.Cast, TargetActor: SealedKundun, Skill: AquaBeamSkill),
+
+            // He sinks into the seal.
+            new(9, SealedEtramu, StoryMemoryCueKind.Unchain),
+            new(9, SealedMage, StoryMemoryCueKind.Unchain),
+            new(9, SealedMage + 1, StoryMemoryCueKind.Unchain),
+            new(9, SealedKundun, StoryMemoryCueKind.Leave, new Point(30, 212)),
+
+            // The emperor leaves to the west, and so does Lemuria after him.
+            new(14, SealedMuren, StoryMemoryCueKind.Leave, new Point(21, 213)),
+            new(16, SealedLemuria, StoryMemoryCueKind.Leave, new Point(21, 212)),
         ],
         SealStageLevel);
 }

@@ -38,7 +38,7 @@ using MUnique.OpenMU.PlugIns;
 [Display(Name = PlugInName, Description = PlugInDescription)]
 [Guid("7E4B1D93-2C6A-4F58-B3E7-9A1C5D8F2B46")]
 public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, IAttackableGotKilledPlugIn, IDisabledByDefault,
-    ISupportCustomConfiguration<StoryConfiguration>, ISupportDefaultCustomConfiguration
+    IObjectAddedToMapPlugIn, IObjectRemovedFromMapPlugIn, ISupportCustomConfiguration<StoryConfiguration>, ISupportDefaultCustomConfiguration
 {
     /// <summary>
     /// The number of Lumen the Barmaid.
@@ -69,6 +69,8 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
     private static readonly TimeSpan TitleInterval = TimeSpan.FromSeconds(4);
 
     private static readonly ConditionalWeakTable<Player, ViewState> PlayerStates = new();
+
+    private readonly StoryFoes _foes = new();
 
     /// <summary>
     /// Gets or sets the configuration.
@@ -149,6 +151,9 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             return;
         }
 
+        var foeOwner = this._foes.GetOwnerOfLeader(monster);
+        this._foes.OnKilled(monster);
+
         var killingPlayer = killer switch
         {
             Player player => player,
@@ -170,6 +175,17 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
 
         var designation = monster.Definition.Designation.ValueInNeutralLanguage;
         var mapNumber = (short)map.MapId;
+        if (foeOwner is not null)
+        {
+            // A leader which appeared for a player counts for it and for the members of its party.
+            foreach (var player in players.Where(p => p == foeOwner || (p.Party is not null && p.Party == foeOwner.Party)))
+            {
+                await this.AdvanceMissionAsync(player, o => o.Kind == StoryObjectiveKind.SummonedFoes && o.MapNumber == mapNumber).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
         foreach (var player in players)
         {
             await this.AdvanceMissionAsync(
@@ -177,6 +193,26 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
                 o => o.Kind == StoryObjectiveKind.KillMonster
                      && (o.Target is null || o.Target == designation)
                      && (o.MapNumber < 0 || o.MapNumber == mapNumber)).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask ObjectAddedToMapAsync(GameMap map, ILocateable addedObject)
+    {
+        if (addedObject is Player player)
+        {
+            this.SummonFoesIfNeeded(player);
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ObjectRemovedFromMapAsync(GameMap map, ILocateable removedObject)
+    {
+        if (removedObject is Player player)
+        {
+            await this._foes.RemoveAsync(player, map).ConfigureAwait(false);
         }
     }
 
@@ -820,6 +856,34 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         player.Logger.LogInformation("Story: {Character} accepted the mission of the step {Step} ({Chapter}).", character.Name, step.Number, step.Chapter);
         await player.ShowBlueMessageAsync($"Mision aceptada: {RemoveAccents(step.Chapter)}.").ConfigureAwait(false);
         await RefreshAsync(player).ConfigureAwait(false);
+        this.SummonFoesIfNeeded(player);
+    }
+
+    /// <summary>
+    /// Lets the foes of the mission of a player appear, if it needs them on the map where it is.
+    /// </summary>
+    private void SummonFoesIfNeeded(Player player)
+    {
+        if (!IsStoryPlayer(player)
+            || player.SelectedCharacter is not { } character
+            || player.CurrentMap is not { } map
+            || this.GetNextStep(player) is not { Kind: StoryStepKind.Errand, Objective: { Kind: StoryObjectiveKind.SummonedFoes } objective } step
+            || map.MapId != objective.MapNumber
+            || GetErrandPhase(character, step) != ErrandPhase.InProgress
+            || this.GetMissingRequirement(player, step) is not null)
+        {
+            return;
+        }
+
+        var remaining = objective.Count - StoryProgress.GetMissionCount(character);
+        this._foes.SummonLater(
+            player,
+            objective,
+            remaining,
+            this.CurrentConfiguration,
+            () => player.SelectedCharacter == character
+                  && this.GetNextStep(player)?.Number == step.Number
+                  && GetErrandPhase(character, step) == ErrandPhase.InProgress);
     }
 
     /// <summary>
@@ -1014,6 +1078,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         }
 
         player.Logger.LogInformation("Story: {Character} finished the step {Step} ({Chapter}).", character.Name, step.Number, step.Chapter);
+        await this._foes.RemoveAsync(player).ConfigureAwait(false);
         if (step.Reward is { } reward)
         {
             await player.ShowGoldenMessageAsync(reward).ConfigureAwait(false);
