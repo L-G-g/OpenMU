@@ -205,19 +205,19 @@ public class StoryConfiguration
     /// Gets or sets the resets of Artorias in the duel of step 15.
     /// </summary>
     [Display(Name = "Artorias (step 15): resets", Description = "The resets of Artorias in the second duel; he gets the stat points of these resets.")]
-    public int ArtoriasDuelResets { get; set; } = 80;
+    public int ArtoriasDuelResets { get; set; } = 30;
 
     /// <summary>
     /// Gets or sets the skill tier of Artorias in the duel of step 15.
     /// </summary>
     [Display(Name = "Artorias (step 15): skill tier", Description = "In the second duel, Artorias has the skills of a spectre rival of this evolution (0 to 8).")]
-    public int ArtoriasDuelSkillTier { get; set; } = 4;
+    public int ArtoriasDuelSkillTier { get; set; } = 3;
 
     /// <summary>
     /// Gets or sets the level of the items of Artorias in the duel of step 15.
     /// </summary>
     [Display(Name = "Artorias (step 15): item level", Description = "The level of the armor and the sword of Artorias in the second duel (0 to 15).")]
-    public int ArtoriasDuelItemLevel { get; set; } = 11;
+    public int ArtoriasDuelItemLevel { get; set; } = 9;
 
     /// <summary>
     /// Gets the minimum resets of a step.
