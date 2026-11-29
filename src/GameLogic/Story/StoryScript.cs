@@ -287,13 +287,13 @@ public static class StoryScript
             c =>
             [
                 $"{c.PlayerName}, ven, siéntate un momento. No, hoy no te voy a cobrar. Quiero pedirte un favor, y es de los que no se pagan con zen.",
-                "Hace mucho, mucho tiempo, alguien perdió un anillo en lo más hondo de la Torre Perdida. Un anillo sencillo, de plata. Las sombras de la torre se quedan con todo lo que brilla, y una de ellas lo lleva encima desde entonces.",
+                "Hace mucho, mucho tiempo, alguien perdió un anillo en la Torre Perdida. Un anillo sencillo, de plata. Las sombras de la torre se quedan con todo lo que brilla, y una de ellas lo lleva encima desde entonces: la recorre desde el primer piso, como si todavía lo buscara a él.",
                 "Busca a la sombra más fuerte, la que llaman Shadow Elite, y tráeme ese anillo. No me preguntes por qué lo quiero. Y no se lo muestres a nadie. A nadie, ¿me entiendes?",
             ],
             "Sigue haciéndote fuerte. Cuando llegue el momento, tendré algo que pedirte.",
             "Le entregaste el anillo a Lumen.",
-            Objective: new(StoryObjectiveKind.KillMonster, 1, "Anillo grabado", "Shadow Elite en la Torre Perdida", "Shadow Elite", LostTowerNumber),
-            ProgressText: "El anillo lo lleva una Shadow Elite, en lo más hondo de la Torre Perdida. Ten cuidado: las sombras no sueltan fácil lo que guardan.",
+            Objective: new(StoryObjectiveKind.KillMonster, 1, "Anillo grabado", "Shadow Elite en Lost Tower 1", "Shadow Elite", LostTowerNumber),
+            ProgressText: "El anillo lo lleva una Shadow Elite, en el primer piso de la Torre Perdida. Ten cuidado: las sombras no sueltan fácil lo que guardan.",
             TurnInText: c =>
             [
                 "Lo encontraste... Dámelo. Despacio.",
