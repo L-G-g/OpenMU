@@ -948,6 +948,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         if (result != EnterResult.Success)
         {
             player.Logger.LogWarning("Story: {Player} couldn't enter the battle of the step {Step}: {Result}.", player, step.Number, result);
+            await player.ShowBlueMessageAsync("Historia: la batalla anterior se esta cerrando, espera unos segundos.").ConfigureAwait(false);
             return;
         }
 

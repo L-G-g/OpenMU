@@ -92,7 +92,7 @@ internal static class StoryMemoryData
         if (gameConfiguration.MiniGameDefinitions.FirstOrDefault(d => d.Type == MiniGameType.StoryScene && d.GameLevel == gameLevel) is { } definition)
         {
             definition.GameDuration = TimeSpan.FromMinutes(20);
-            definition.ExitDuration = TimeSpan.FromSeconds(30);
+            definition.ExitDuration = TimeSpan.FromSeconds(1);
             definition.MaximumPlayerCount = 5;
             definition.MapCreationPolicy = MiniGameMapCreationPolicy.OnePerParty;
         }

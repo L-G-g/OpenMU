@@ -5,6 +5,7 @@
 namespace MUnique.OpenMU.GameLogic.Story;
 
 using MUnique.OpenMU.GameLogic.MiniGames;
+using MUnique.OpenMU.Pathfinding;
 
 /// <summary>
 /// The battle of a mission of the kind <see cref="StoryObjectiveKind.SummonedFoes"/>: an instance of the map of the mission
@@ -56,4 +57,43 @@ public sealed class StoryBattleContext : MiniGameContext
 
     /// <inheritdoc />
     protected override int MinimumPlayerCount => 0;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The players appear at the walkable spot outside of the safezone which is nearest to the entrance, because a
+    /// blocked spot would send them to the safezone of the map, which leaves the battle.
+    /// </remarks>
+    internal override Point? GetEntrySpawnPosition(Player player)
+    {
+        if (!ReferenceEquals(player.CurrentMap, this.Map) || this.Definition.Entrance is not { } entrance)
+        {
+            return null;
+        }
+
+        var terrain = this.Map.Terrain;
+        var center = new Point(entrance.X1, entrance.Y1);
+        for (var distance = 0; distance <= 12; distance++)
+        {
+            for (var dx = -distance; dx <= distance; dx++)
+            {
+                for (var dy = -distance; dy <= distance; dy++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != distance)
+                    {
+                        continue;
+                    }
+
+                    var x = center.X + dx;
+                    var y = center.Y + dy;
+                    if (x is >= 0 and <= byte.MaxValue && y is >= 0 and <= byte.MaxValue
+                        && terrain.WalkMap[x, y] && !terrain.SafezoneMap[x, y])
+                    {
+                        return new Point((byte)x, (byte)y);
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
 }
