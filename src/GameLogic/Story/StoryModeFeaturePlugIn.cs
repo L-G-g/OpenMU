@@ -68,6 +68,13 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
 
     private static readonly TimeSpan TitleInterval = TimeSpan.FromSeconds(4);
 
+    private static readonly TimeSpan BattleTryInterval = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// The time after the last leader of a battle fell, until the players go back to the map.
+    /// </summary>
+    private static readonly TimeSpan BattleExitDelay = TimeSpan.FromSeconds(15);
+
     private static readonly ConditionalWeakTable<Player, ViewState> PlayerStates = new();
 
     private readonly StoryFoes _foes = new();
@@ -151,8 +158,24 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             return;
         }
 
-        var foeOwner = this._foes.GetOwnerOfLeader(monster);
+        var battleMap = this._foes.GetBattleOfLeader(monster);
         this._foes.OnKilled(monster);
+        if (battleMap is not null)
+        {
+            // A leader of a battle counts for everyone in it: the player and its party.
+            var mapNumberOfBattle = (short)battleMap.MapId;
+            foreach (var player in battleMap.GetPlayers())
+            {
+                await this.AdvanceMissionAsync(player, o => o.Kind == StoryObjectiveKind.SummonedFoes && o.MapNumber == mapNumberOfBattle).ConfigureAwait(false);
+            }
+
+            if (!this._foes.HasLivingLeaders(battleMap))
+            {
+                LeaveBattleLater(battleMap);
+            }
+
+            return;
+        }
 
         var killingPlayer = killer switch
         {
@@ -175,17 +198,6 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
 
         var designation = monster.Definition.Designation.ValueInNeutralLanguage;
         var mapNumber = (short)map.MapId;
-        if (foeOwner is not null)
-        {
-            // A leader which appeared for a player counts for it and for the members of its party.
-            foreach (var player in players.Where(p => p == foeOwner || (p.Party is not null && p.Party == foeOwner.Party)))
-            {
-                await this.AdvanceMissionAsync(player, o => o.Kind == StoryObjectiveKind.SummonedFoes && o.MapNumber == mapNumber).ConfigureAwait(false);
-            }
-
-            return;
-        }
-
         foreach (var player in players)
         {
             await this.AdvanceMissionAsync(
@@ -212,7 +224,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
     {
         if (removedObject is Player player)
         {
-            await this._foes.RemoveAsync(player, map).ConfigureAwait(false);
+            await this._foes.OnPlayerLeftAsync(player, map).ConfigureAwait(false);
         }
     }
 
@@ -469,6 +481,12 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
 
         var state = PlayerStates.GetOrCreateValue(player);
         var now = DateTime.UtcNow;
+        if (now - state.LastBattleTryUtc >= BattleTryInterval)
+        {
+            state.LastBattleTryUtc = now;
+            await this.EnterBattleIfNeededAsync(player).ConfigureAwait(false);
+        }
+
         if (now - state.LastTitlesUtc < TitleInterval)
         {
             return;
@@ -860,13 +878,93 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
     }
 
     /// <summary>
-    /// Lets the foes of the mission of a player appear, if it needs them on the map where it is.
+    /// Takes the players of a battle back to the map, a while after its last leader fell.
+    /// </summary>
+    private static void LeaveBattleLater(GameMap battleMap)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                foreach (var player in battleMap.GetPlayers())
+                {
+                    await player.ShowBlueMessageAsync($"Historia: el enemigo cayo. Volves en {(int)BattleExitDelay.TotalSeconds} segundos.").ConfigureAwait(false);
+                }
+
+                await Task.Delay(BattleExitDelay).ConfigureAwait(false);
+                foreach (var player in battleMap.GetPlayers())
+                {
+                    if (player.CurrentMiniGame is StoryBattleContext && player.CurrentMap == battleMap)
+                    {
+                        await player.WarpToSafezoneAsync().ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Takes a player into the battle of its mission (a <see cref="StoryBattleContext"/>), when it walks out of the safezone of
+    /// the map of the mission. Dying there takes it back to the safezone, from where it can come back.
+    /// </summary>
+    private async ValueTask EnterBattleIfNeededAsync(Player player)
+    {
+        if (player.SelectedCharacter is not { } character
+            || player.CurrentMap is not { } map
+            || player.CurrentMiniGame is not null
+            || player.DuelRoom is not null
+            || !player.IsAlive
+            || player.PlayerState.CurrentState != PlayerState.EnteredWorld
+            || player.IsAtSafezone()
+            || this.GetNextStep(player) is not { Kind: StoryStepKind.Errand, Objective: { Kind: StoryObjectiveKind.SummonedFoes } objective } step
+            || map.MapId != objective.MapNumber
+            || GetErrandPhase(character, step) != ErrandPhase.InProgress
+            || this.GetMissingRequirement(player, step) is not null)
+        {
+            return;
+        }
+
+        var definition = player.GameContext.Configuration.MiniGameDefinitions.FirstOrDefault(d =>
+            d.Type == MiniGameType.StoryScene
+            && d.GameLevel >= StoryBattleContext.FirstGameLevel
+            && d.Entrance?.Map?.Number == objective.MapNumber);
+        if (definition?.Entrance is not { } entrance)
+        {
+            player.Logger.LogWarning("Story: no battle for the map {Map}; apply the update of the story mode.", objective.MapNumber);
+            return;
+        }
+
+        var game = await player.GameContext.MiniGames.GetOrCreateAsync(definition, player).ConfigureAwait(false);
+        if (game is not StoryBattleContext)
+        {
+            return;
+        }
+
+        var result = await game.TryEnterAsync(player).ConfigureAwait(false);
+        if (result != EnterResult.Success)
+        {
+            player.Logger.LogWarning("Story: {Player} couldn't enter the battle of the step {Step}: {Result}.", player, step.Number, result);
+            return;
+        }
+
+        await SpectreFeaturePlugIn.DismissAllAsync(player).ConfigureAwait(false);
+        await player.ShowGoldenMessageAsync(RemoveAccents(step.Chapter)).ConfigureAwait(false);
+        await player.WarpToAsync(entrance).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Lets the foes of the mission of a player appear, if it needs them in the battle where it is.
     /// </summary>
     private void SummonFoesIfNeeded(Player player)
     {
         if (!IsStoryPlayer(player)
             || player.SelectedCharacter is not { } character
             || player.CurrentMap is not { } map
+            || player.CurrentMiniGame is not StoryBattleContext
             || this.GetNextStep(player) is not { Kind: StoryStepKind.Errand, Objective: { Kind: StoryObjectiveKind.SummonedFoes } objective } step
             || map.MapId != objective.MapNumber
             || GetErrandPhase(character, step) != ErrandPhase.InProgress
@@ -1078,7 +1176,6 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         }
 
         player.Logger.LogInformation("Story: {Character} finished the step {Step} ({Chapter}).", character.Name, step.Number, step.Chapter);
-        await this._foes.RemoveAsync(player).ConfigureAwait(false);
         if (step.Reward is { } reward)
         {
             await player.ShowGoldenMessageAsync(reward).ConfigureAwait(false);
@@ -1299,5 +1396,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
     private sealed class ViewState
     {
         public DateTime LastTitlesUtc { get; set; }
+
+        public DateTime LastBattleTryUtc { get; set; }
     }
 }

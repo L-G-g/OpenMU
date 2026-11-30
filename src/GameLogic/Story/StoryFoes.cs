@@ -13,9 +13,9 @@ using MUnique.OpenMU.Pathfinding;
 
 /// <summary>
 /// The foes which the story summons for the missions of the kind <see cref="StoryObjectiveKind.SummonedFoes"/>: when a
-/// player with such a mission in progress is on its map, the leaders which it didn't kill yet appear with their escort at
-/// the spot of the mission. They belong to the player: they disappear when it leaves the map, and only the kills of their
-/// leaders by the player or the members of its party count.
+/// player with such a mission in progress enters its battle (a <see cref="StoryBattleContext"/>, an instance of the map
+/// for the player and its party), the leaders which it didn't kill yet appear with their escort at the spot of the mission.
+/// There is one group of foes per battle; they disappear with it.
 /// </summary>
 internal sealed class StoryFoes
 {
@@ -31,18 +31,28 @@ internal sealed class StoryFoes
     /// </summary>
     private static readonly TimeSpan AppearanceDelay = TimeSpan.FromSeconds(3);
 
-    private readonly ConcurrentDictionary<Player, FoeGroup> _groups = new();
+    private readonly ConcurrentDictionary<GameMap, FoeGroup> _groups = new();
 
     private readonly ConcurrentDictionary<Monster, FoeGroup> _groupOfMonster = new();
 
     /// <summary>
-    /// Gets the owner of a summoned leader, if the monster is one.
+    /// Gets the battle map of a summoned leader, if the monster is one.
     /// </summary>
     /// <param name="monster">The monster.</param>
-    /// <returns>The player for whom the leader appeared, or <c>null</c> if it isn't a summoned leader.</returns>
-    public Player? GetOwnerOfLeader(Monster monster)
+    /// <returns>The map of the battle in which the leader appeared, or <c>null</c> if it isn't a summoned leader.</returns>
+    public GameMap? GetBattleOfLeader(Monster monster)
     {
-        return this._groupOfMonster.TryGetValue(monster, out var group) && group.Leaders.ContainsKey(monster) ? group.Owner : null;
+        return this._groupOfMonster.TryGetValue(monster, out var group) && group.Leaders.ContainsKey(monster) ? group.Map : null;
+    }
+
+    /// <summary>
+    /// Determines whether a leader of the foes of a battle is still alive.
+    /// </summary>
+    /// <param name="map">The map of the battle.</param>
+    /// <returns><c>true</c>, if a leader is alive.</returns>
+    public bool HasLivingLeaders(GameMap map)
+    {
+        return this._groups.TryGetValue(map, out var group) && group.Leaders.Keys.Any(l => l.IsAlive);
     }
 
     /// <summary>
@@ -59,7 +69,7 @@ internal sealed class StoryFoes
     }
 
     /// <summary>
-    /// Lets the foes appear after a short delay, if the player needs them on its map and none of its foes is alive.
+    /// Lets the foes appear after a short delay, if the player needs them in its battle and none of the foes of the battle is alive.
     /// </summary>
     /// <param name="player">The player.</param>
     /// <param name="objective">The objective of its current mission.</param>
@@ -70,7 +80,9 @@ internal sealed class StoryFoes
     {
         if (objective.Foes is not { Count: > 0 } foes
             || remainingLeaders <= 0
-            || (this._groups.TryGetValue(player, out var existing) && existing.Leaders.Any(l => l.Key.IsAlive)))
+            || player.CurrentMap is not { } battleMap
+            || player.CurrentMiniGame is not StoryBattleContext
+            || (this._groups.TryGetValue(battleMap, out var existing) && existing.Leaders.Any(l => l.Key.IsAlive)))
         {
             return;
         }
@@ -81,14 +93,13 @@ internal sealed class StoryFoes
             {
                 await Task.Delay(AppearanceDelay).ConfigureAwait(false);
                 if (!isStillNeeded()
-                    || player.CurrentMap is not { } map
-                    || map.MapId != objective.MapNumber
-                    || player.CurrentMiniGame is not null)
+                    || player.CurrentMap != battleMap
+                    || (this._groups.TryGetValue(battleMap, out var group) && group.Leaders.Any(l => l.Key.IsAlive)))
                 {
                     return;
                 }
 
-                await this.SummonAsync(player, map, objective, foes.Skip(Math.Max(foes.Count - remainingLeaders, 0)).ToList(), configuration).ConfigureAwait(false);
+                await this.SummonAsync(player, battleMap, objective, foes.Skip(Math.Max(foes.Count - remainingLeaders, 0)).ToList(), configuration).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -98,16 +109,28 @@ internal sealed class StoryFoes
     }
 
     /// <summary>
-    /// Removes the foes of a player, for example because it left their map or finished the mission.
+    /// Handles that a player left a map: when nobody is left in a battle, its foes are removed.
     /// </summary>
     /// <param name="player">The player.</param>
-    /// <param name="onlyOnMap">If not <c>null</c>, the foes are only removed when they are on this map.</param>
+    /// <param name="map">The map.</param>
     /// <returns>The task.</returns>
-    public async ValueTask RemoveAsync(Player player, GameMap? onlyOnMap = null)
+    public async ValueTask OnPlayerLeftAsync(Player player, GameMap map)
     {
-        if (!this._groups.TryGetValue(player, out var group)
-            || (onlyOnMap is not null && group.Map != onlyOnMap)
-            || !this._groups.TryRemove(new KeyValuePair<Player, FoeGroup>(player, group)))
+        if (this._groups.ContainsKey(map)
+            && !map.GetPlayers().Any(p => p != player))
+        {
+            await this.RemoveAsync(map).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Removes the foes of a battle.
+    /// </summary>
+    /// <param name="map">The map of the battle.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask RemoveAsync(GameMap map)
+    {
+        if (!this._groups.TryRemove(map, out var group))
         {
             return;
         }
@@ -115,9 +138,9 @@ internal sealed class StoryFoes
         foreach (var monster in group.Monsters.Keys)
         {
             this._groupOfMonster.TryRemove(monster, out _);
-            if (monster.IsAlive && monster.CurrentMap is { } map)
+            if (monster.IsAlive && monster.CurrentMap is { } monsterMap)
             {
-                await map.RemoveAsync(monster).ConfigureAwait(false);
+                await monsterMap.RemoveAsync(monster).ConfigureAwait(false);
             }
 
             monster.Dispose();
@@ -162,9 +185,9 @@ internal sealed class StoryFoes
 
     private async ValueTask SummonAsync(Player player, GameMap map, StoryObjective objective, IReadOnlyList<StoryFoe> foes, StoryConfiguration configuration)
     {
-        await this.RemoveAsync(player).ConfigureAwait(false);
-        var group = new FoeGroup(player, map);
-        if (!this._groups.TryAdd(player, group))
+        await this.RemoveAsync(map).ConfigureAwait(false);
+        var group = new FoeGroup(map);
+        if (!this._groups.TryAdd(map, group))
         {
             return;
         }
@@ -219,7 +242,7 @@ internal sealed class StoryFoes
 
         if (group.Leaders.IsEmpty)
         {
-            await this.RemoveAsync(player).ConfigureAwait(false);
+            await this.RemoveAsync(map).ConfigureAwait(false);
             return;
         }
 
@@ -265,13 +288,10 @@ internal sealed class StoryFoes
     /// </summary>
     private sealed class FoeGroup
     {
-        public FoeGroup(Player owner, GameMap map)
+        public FoeGroup(GameMap map)
         {
-            this.Owner = owner;
             this.Map = map;
         }
-
-        public Player Owner { get; }
 
         public GameMap Map { get; }
 
