@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.GameLogic.Story;
 
+using System.Threading;
 using MUnique.OpenMU.GameLogic.MiniGames;
 using MUnique.OpenMU.Pathfinding;
 
@@ -21,6 +22,8 @@ public sealed class StoryBattleContext : MiniGameContext
     /// the ones below are the stages of the memories.
     /// </summary>
     public const byte FirstGameLevel = 10;
+
+    private int _closing;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="StoryBattleContext"/> class.
@@ -95,5 +98,31 @@ public sealed class StoryBattleContext : MiniGameContext
         }
 
         return null;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// When the last player left (it died, warped away or the foes fell), the battle closes at once, instead of waiting
+    /// for the exit phase of a mini game: the player may come back right away, and then needs a new instance.
+    /// </remarks>
+    protected override async ValueTask OnObjectRemovedFromMapAsync((GameMap Map, ILocateable Object) args)
+    {
+        await base.OnObjectRemovedFromMapAsync(args).ConfigureAwait(false);
+        if (args.Object is Player player
+            && !this.Map.GetPlayers().Any(p => p != player)
+            && Interlocked.Exchange(ref this._closing, 1) == 0)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await this.DisposeAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    this.Logger.LogError(ex, "{context}: Error while closing the battle.", this);
+                }
+            });
+        }
     }
 }
