@@ -66,6 +66,36 @@ internal static class StoryMemoryData
             var viewerSpot = StoryMemory.Seal.ViewerSpot;
             AddMiniGameDefinition(context, gameConfiguration, GetOrCreateGate(context, lostTower, viewerSpot.X, viewerSpot.Y), StoryMemory.SealStageLevel, "Recuerdo: el primer sello", "The stage of a memory of the story mode: the hall of the four pits of fire of the Lost Tower, for one player.");
         }
+
+        // The battles of the missions with summoned foes: an instance of the map for the player and its party.
+        byte battleLevel = StoryBattleContext.FirstGameLevel;
+        foreach (var step in StoryScript.Steps)
+        {
+            if (step.Objective is not { Kind: StoryObjectiveKind.SummonedFoes } objective)
+            {
+                continue;
+            }
+
+            if (gameConfiguration.Maps.FirstOrDefault(m => m.Number == objective.MapNumber && m.Discriminator == 0) is { } map)
+            {
+                var gate = GetOrCreateGate(context, map, objective.SpotX, objective.SpotY);
+                AddBattleDefinition(context, gameConfiguration, gate, battleLevel, $"Historia: {step.Chapter}", $"The battle of step {step.Number} of the story mode: an instance of the map for the player and its party, where only the foes of the mission appear.");
+            }
+
+            battleLevel++;
+        }
+    }
+
+    private static void AddBattleDefinition(IContext context, GameConfiguration gameConfiguration, ExitGate entrance, byte gameLevel, string name, string description)
+    {
+        AddMiniGameDefinition(context, gameConfiguration, entrance, gameLevel, name, description);
+        if (gameConfiguration.MiniGameDefinitions.FirstOrDefault(d => d.Type == MiniGameType.StoryScene && d.GameLevel == gameLevel) is { } definition)
+        {
+            definition.GameDuration = TimeSpan.FromMinutes(20);
+            definition.ExitDuration = TimeSpan.FromSeconds(1);
+            definition.MaximumPlayerCount = 5;
+            definition.MapCreationPolicy = MiniGameMapCreationPolicy.OnePerParty;
+        }
     }
 
     private static MonsterDefinition GetOrCreateSeer(IContext context, GameConfiguration gameConfiguration)

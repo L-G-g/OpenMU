@@ -52,9 +52,27 @@ public class StoryConfiguration
     public int SecondMemoryMinimumResets { get; set; } = 30;
 
     /// <summary>
-    /// Gets or sets the minimum resets of step 10, in which the seer of Kalima 3 shows the third memory.
+    /// Gets or sets the minimum resets of step 10, in which Artorias sends the player to Atlans.
     /// </summary>
-    [Display(Name = "Step 10 (seer of Kalima 3, third memory): minimum resets", Description = "The minimum resets to watch the third memory (the first seal, in the Lost Tower) with the seer at the entrance of Kalima 3. The seers of the deeper levels of Kalima show it too.")]
+    [Display(Name = "Step 10 (Artorias, the sunken kingdom): minimum resets", Description = "The minimum resets for the mission in which Artorias sends the player to Atlans for the scales of three Lizard King Elite.")]
+    public int SunkenKingdomMinimumResets { get; set; } = 33;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 11, in which Lumen asks for the ring of the Lost Tower.
+    /// </summary>
+    [Display(Name = "Step 11 (Lumen, the ring): minimum resets", Description = "The minimum resets for the mission in which Lumen asks for a ring which a Shadow Elite of the Lost Tower carries.")]
+    public int RingMinimumResets { get; set; } = 40;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 12, in which Artorias sends the player to the dungeon of Tarkan.
+    /// </summary>
+    [Display(Name = "Step 12 (Artorias, the devotees): minimum resets", Description = "The minimum resets for the mission in which Artorias sends the player to the dungeon of Tarkan, where a cult of Kundun gathers.")]
+    public int DevoteesMinimumResets { get; set; } = 52;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 13, in which the seer of Kalima 3 shows the third memory.
+    /// </summary>
+    [Display(Name = "Step 13 (seer of Kalima 3, third memory): minimum resets", Description = "The minimum resets to watch the third memory (the first seal, in the Lost Tower) with the seer at the entrance of Kalima 3. The seers of the deeper levels of Kalima show it too.")]
     public int ThirdMemoryMinimumResets { get; set; } = 75;
 
     /// <summary>
@@ -160,6 +178,108 @@ public class StoryConfiguration
     public int StrangerItemLevel { get; set; } = 3;
 
     /// <summary>
+    /// Gets or sets the minimum resets of step 14, in which Artorias asks the player to bring his amulet to Rhea.
+    /// </summary>
+    [Display(Name = "Step 14 (Artorias and Rhea, the spell of Runedil): minimum resets", Description = "The minimum resets for the mission in which Artorias asks the player to bring his amulet to Rhea in Elbeland.")]
+    public int RunedilSpellMinimumResets { get; set; } = 75;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 15, the second duel against Artorias.
+    /// </summary>
+    [Display(Name = "Step 15 (Artorias, the son of Gaion): minimum resets", Description = "The minimum resets for the mission in which Artorias sends the player to Aida and duels it again.")]
+    public int SonOfGaionMinimumResets { get; set; } = 90;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 16, in which Lumen confesses.
+    /// </summary>
+    [Display(Name = "Step 16 (Lumen, the confession): minimum resets", Description = "The minimum resets for the mission in which Lumen tells who she is and asks for the feathers of the Dark Phoenix of Icarus.")]
+    public int ConfessionMinimumResets { get; set; } = 110;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 17, in which the seer of Kalima 4 shows the fourth memory.
+    /// </summary>
+    [Display(Name = "Step 17 (seer of Kalima 4, fourth memory): minimum resets", Description = "The minimum resets to watch the fourth memory (Lemuria breaks the stone, in the Lost Tower) with the seer at the entrance of Kalima 4. The seers of the deeper levels of Kalima show it too.")]
+    public int FourthMemoryMinimumResets { get; set; } = 150;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 18, in which Sebina sends the player to the dungeon of Kanturu.
+    /// </summary>
+    [Display(Name = "Step 18 (Sebina, the diary of Etramu): minimum resets", Description = "The minimum resets for the mission in which Sebina sends the player to the dungeon of Kanturu for the diary of Etramu.")]
+    public int EtramuDiaryMinimumResets { get; set; } = 160;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 19, in which Artorias sends the player against the army of Kundun in Karutan.
+    /// </summary>
+    [Display(Name = "Step 19 (Artorias, the army awakens): minimum resets", Description = "The minimum resets for the mission in which the army of Kundun invades Karutan and the player kills its three commanders.")]
+    public int ArmyAwakensMinimumResets { get; set; } = 208;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 20, in which the seer of Kalima 5 shows the fifth memory.
+    /// </summary>
+    [Display(Name = "Step 20 (seer of Kalima 5, fifth memory): minimum resets", Description = "The minimum resets to watch the fifth memory (the last stand of Gaion) with the seer at the entrance of Kalima 5. The seers of the deeper levels of Kalima show it too.")]
+    public int FifthMemoryMinimumResets { get; set; } = 220;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 21, in which Lumen sends the player against Balgass in Crywolf.
+    /// </summary>
+    [Display(Name = "Step 21 (Lumen and Artorias, the altars of the wolf): minimum resets", Description = "The minimum resets for the mission in which Lumen sends the player to Crywolf, where Balgass appears for it, and the player brings the news to Artorias.")]
+    public int WolfAltarsMinimumResets { get; set; } = 252;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 22, in which the seer of Kalima 6 shows the sixth memory.
+    /// </summary>
+    [Display(Name = "Step 22 (seer of Kalima 6, sixth memory): minimum resets", Description = "The minimum resets to watch the sixth memory (the seal of a thousand years) with the seer at the entrance of Kalima 6. The seer of Kalima 7 shows it too.")]
+    public int SixthMemoryMinimumResets { get; set; } = 300;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 23, in which Sebina sends the player against Selupan in Raklion.
+    /// </summary>
+    [Display(Name = "Step 23 (Sebina, the last page): minimum resets", Description = "The minimum resets for the mission in which Selupan appears for the player in Raklion and keeps the other half of the page of Etramu.")]
+    public int LastPageMinimumResets { get; set; } = 300;
+
+    /// <summary>
+    /// Gets or sets the multiplier for the health of the foes which the story summons (steps 19, 21 and 23).
+    /// </summary>
+    [Display(Name = "Summoned foes: health multiplier", Description = "Multiplies the health of the commanders of Karutan, Balgass and Selupan which appear for a mission (on top of their own multipliers and the map difficulty scaler).")]
+    public float SummonedFoesHealthMultiplier { get; set; } = 1;
+
+    /// <summary>
+    /// Gets or sets the multiplier for the damage and defense of the foes which the story summons (steps 19, 21 and 23).
+    /// </summary>
+    [Display(Name = "Summoned foes: damage and defense multiplier", Description = "Multiplies the damage and the defense of the commanders of Karutan, Balgass and Selupan which appear for a mission.")]
+    public float SummonedFoesCombatMultiplier { get; set; } = 1;
+
+    /// <summary>
+    /// Gets or sets the number of the magic effect which the client (elites.dll) shows on a summoned leader.
+    /// </summary>
+    [Display(Name = "Summoned foes: boss effect number", Description = "The magic effect which marks the leaders of the summoned foes, so that elites.dll shows them as a boss (like the BossEffectNumber of the plugin 'Dungeon'). 0 for none.")]
+    public short SummonedFoesBossEffectNumber { get; set; } = 2;
+
+    /// <summary>
+    /// Gets or sets the level of Artorias in the duel of step 15.
+    /// </summary>
+    [Display(Name = "Artorias (step 15): level", Description = "The level of Artorias in the second duel.")]
+    public int ArtoriasDuelLevel { get; set; } = 400;
+
+    /// <summary>
+    /// Gets or sets the resets of Artorias in the duel of step 15.
+    /// </summary>
+    [Display(Name = "Artorias (step 15): resets", Description = "The resets of Artorias in the second duel; he gets the stat points of these resets.")]
+    public int ArtoriasDuelResets { get; set; } = 55;
+
+    /// <summary>
+    /// Gets or sets the skill tier of Artorias in the duel of step 15.
+    /// </summary>
+    [Display(Name = "Artorias (step 15): skill tier", Description = "In the second duel, Artorias has the skills of a spectre rival of this evolution (0 to 8).")]
+    public int ArtoriasDuelSkillTier { get; set; } = 3;
+
+    /// <summary>
+    /// Gets or sets the level of the items of Artorias in the duel of step 15.
+    /// </summary>
+    [Display(Name = "Artorias (step 15): item level", Description = "The level of the armor and the sword of Artorias in the second duel (0 to 15).")]
+    public int ArtoriasDuelItemLevel { get; set; } = 9;
+
+    /// <summary>
     /// Gets the minimum resets of a step.
     /// </summary>
     /// <param name="step">The number of the step.</param>
@@ -172,7 +292,20 @@ public class StoryConfiguration
         StoryScript.OldWorld => this.OldWorldMinimumResets,
         StoryScript.FirstMemory => this.FirstMemoryMinimumResets,
         StoryScript.SecondMemory => this.SecondMemoryMinimumResets,
+        StoryScript.SunkenKingdom => this.SunkenKingdomMinimumResets,
+        StoryScript.Ring => this.RingMinimumResets,
+        StoryScript.Devotees => this.DevoteesMinimumResets,
         StoryScript.ThirdMemory => this.ThirdMemoryMinimumResets,
+        StoryScript.RunedilSpell => this.RunedilSpellMinimumResets,
+        StoryScript.SonOfGaion => this.SonOfGaionMinimumResets,
+        StoryScript.Confession => this.ConfessionMinimumResets,
+        StoryScript.FourthMemory => this.FourthMemoryMinimumResets,
+        StoryScript.EtramuDiary => this.EtramuDiaryMinimumResets,
+        StoryScript.ArmyAwakens => this.ArmyAwakensMinimumResets,
+        StoryScript.FifthMemory => this.FifthMemoryMinimumResets,
+        StoryScript.WolfAltars => this.WolfAltarsMinimumResets,
+        StoryScript.SixthMemory => this.SixthMemoryMinimumResets,
+        StoryScript.LastPage => this.LastPageMinimumResets,
         _ => 0,
     };
 

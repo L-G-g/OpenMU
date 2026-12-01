@@ -44,7 +44,18 @@ public class StoryModeTest
                 foreach (var hasClassChange in new[] { true, false })
                 {
                     var context = new StoryTextContext("Abcdefghij", family, hasClassChange, "Wandering Merchant Zyro", "Lorencia");
-                    var pages = StoryScript.Paginate(step.Text(context).Append(step.LockedText));
+                    var texts = step.Text(context).Append(step.LockedText);
+                    if (step.ProgressText is { } progress)
+                    {
+                        texts = texts.Append(progress);
+                    }
+
+                    if (step.TurnInText is { } turnIn)
+                    {
+                        texts = texts.Concat(turnIn(context));
+                    }
+
+                    var pages = StoryScript.Paginate(texts);
                     Assert.That(pages, Is.Not.Empty);
                     foreach (var page in pages)
                     {
@@ -118,14 +129,14 @@ public class StoryModeTest
         expected[2] = (byte)expected.Length;
         Assert.That(packet, Is.EqualTo(expected));
 
-        foreach (var script in new[] { StoryMemory.Sacrifice, StoryMemory.Wedding })
+        foreach (var script in new[] { StoryMemory.Sacrifice, StoryMemory.Wedding, StoryMemory.Seal, StoryMemory.Bride, StoryMemory.LastStand, StoryMemory.ThousandYears })
         {
             Assert.That(script.Lines, Has.Count.LessThanOrEqualTo(40));
             Assert.That(script.Lines.All(l => l.Actor >= 0 && l.Actor < script.Actors.Count && l.Text.Length <= StoryScript.MaximumPageLength), Is.True);
             Assert.That(script.Lines.All(l => l.Text.All(c => c <= 0xFF)), Is.True, "Latin-1");
             Assert.That(script.Actors.All(a => a.Name.Length <= 10 && a.Title.Length <= 30), Is.True);
-            Assert.That(script.Actors.Count(a => !a.IsNpc), Is.LessThanOrEqualTo(6), "characters per owner");
-            Assert.That((script.Cues ?? []).All(c => c.Actor >= 0 && c.Actor < script.Actors.Count && c.Line > 0 && c.Line < script.Lines.Count), Is.True);
+            Assert.That(script.Actors.Count(a => a.IsCharacter), Is.LessThanOrEqualTo(7), "characters per owner");
+            Assert.That((script.Cues ?? []).All(c => c.Actor >= 0 && c.Actor < script.Actors.Count && c.Line >= Math.Max(script.Actors[c.Actor].EntersAtLine, 0) && c.Line < script.Lines.Count), Is.True);
 
             // Nobody talks or acts before it entered the stage.
             for (var i = 0; i < script.Lines.Count; i++)
@@ -234,8 +245,10 @@ public class StoryModeTest
         var dungeon = story.GetNextStep(player)!;
         player.Attributes[Stats.Resets] = 5;
         Assert.That(story.GetMissingRequirement(player, dungeon), Does.Contain("dungeon"));
-        await story.OnDungeonFinishedAsync(player).ConfigureAwait(false);
-        Assert.That(StoryProgress.GetFlags(player.SelectedCharacter!), Is.EqualTo(StoryFlags.DungeonFinished));
+        await story.OnDungeonFinishedAsync(player, 2).ConfigureAwait(false);
+        Assert.That(StoryProgress.GetFlags(player.SelectedCharacter!).HasFlag(StoryFlags.DungeonFinished), Is.False, "another dungeon");
+        await story.OnDungeonFinishedAsync(player, 1).ConfigureAwait(false);
+        Assert.That(StoryProgress.GetFlags(player.SelectedCharacter!).HasFlag(StoryFlags.DungeonFinished), Is.True);
         Assert.That(story.GetMissingRequirement(player, dungeon), Is.Null);
         player.Attributes[Stats.Resets] = 4;
         Assert.That(story.GetMissingRequirement(player, dungeon), Does.Contain("5 resets"));
@@ -313,20 +326,151 @@ public class StoryModeTest
     }
 
     /// <summary>
-    /// Tests that the stranger never tells that Kundun was Mephis, so that the players think of two different persons.
+    /// Tests that the stranger never tells that Kundun was Mephis, so that the players think of two different persons,
+    /// until the memory of the first seal shows it.
     /// </summary>
     [Test]
     public void StrangerKeepsTheSecret()
     {
         var context = new StoryTextContext("Tester", StoryClassFamily.Knight, true, "Hanzo", "Lorencia");
         var texts = StoryScript.Steps
-            .Where(step => step.Actor == StoryActor.Stranger)
-            .SelectMany(step => step.Text(context).Append(step.LockedText))
+            .Where(step => step.Actor == StoryActor.Stranger && step.Number < StoryScript.ThirdMemory)
+            .SelectMany(step => step.Text(context).Append(step.LockedText).Append(step.ProgressText ?? string.Empty).Concat(step.TurnInText?.Invoke(context) ?? []))
             .ToList();
         Assert.That(texts, Has.None.Contains("Mephis"));
         Assert.That(texts, Has.None.Contains("Lemuria"));
         Assert.That(texts, Has.Some.Contains("Kundun"));
         Assert.That(StoryScript.Steps.Single(step => step.Number == StoryScript.Dungeon).Text(context), Has.Some.Contains("Artorias"));
+    }
+
+    /// <summary>
+    /// Tests a mission: it counts only after it was accepted, the mark and the tracker follow it, and finishing the step
+    /// forgets it.
+    /// </summary>
+    [Test]
+    public async ValueTask MissionAsync()
+    {
+        var (story, player) = await CreateAsync().ConfigureAwait(false);
+        var character = player.SelectedCharacter!;
+        var stranger = CreateNpc(479, StoryScript.StrangerName);
+        player.Attributes![Stats.Resets] = 60;
+        StoryProgress.SetFinishedStep(player, StoryScript.Ring);
+        var devotees = story.GetNextStep(player)!;
+        Assert.That(devotees.Kind, Is.EqualTo(StoryStepKind.Errand));
+        Assert.That(story.GetMark(player, stranger), Is.EqualTo(SkillQuestMark.Available));
+
+        await story.OnDungeonFinishedAsync(player, 2).ConfigureAwait(false);
+        Assert.That(StoryProgress.GetMissionCount(character), Is.EqualTo(0), "not accepted yet");
+
+        Assert.That(StoryProgress.AcceptMission(player), Is.True);
+        Assert.That(story.GetMark(player, stranger), Is.EqualTo(SkillQuestMark.InProgress));
+        var lines = new List<SkillQuestLine>();
+        story.AddTrackerLines(player, lines);
+        Assert.That(lines.Select(l => l.Text), Is.EqualTo(new[] { "Historia: Los devotos", "  Carta sin firma: 0/1", "  Completá la dungeon de Tarkan" }));
+
+        await story.OnDungeonFinishedAsync(player, 3).ConfigureAwait(false);
+        Assert.That(StoryProgress.GetMissionCount(character), Is.EqualTo(0), "another dungeon");
+        await story.OnDungeonFinishedAsync(player, 2).ConfigureAwait(false);
+        await story.OnDungeonFinishedAsync(player, 2).ConfigureAwait(false);
+        Assert.That(StoryProgress.GetMissionCount(character), Is.EqualTo(1), "it stops at the count of the objective");
+        Assert.That(story.GetMark(player, stranger), Is.EqualTo(SkillQuestMark.Ready));
+        lines.Clear();
+        story.AddTrackerLines(player, lines);
+        Assert.That(lines[^1].Text, Is.EqualTo("  Volvé con Artorias (Lorencia)"));
+
+        StoryProgress.SetFinishedStep(player, StoryScript.Devotees);
+        Assert.That(StoryProgress.GetFlags(character).HasFlag(StoryFlags.MissionAccepted), Is.False);
+        Assert.That(StoryProgress.GetMissionCount(character), Is.EqualTo(0));
+        Assert.That(story.GetNextStep(player)?.Number, Is.EqualTo(StoryScript.ThirdMemory));
+    }
+
+    /// <summary>
+    /// Tests a mission which the player brings to another actor: Rhea only takes part when it's her turn.
+    /// </summary>
+    [Test]
+    public async ValueTask MissionToAnotherActorAsync()
+    {
+        var (story, player) = await CreateAsync().ConfigureAwait(false);
+        var stranger = CreateNpc(479, StoryScript.StrangerName);
+        var rhea = CreateNpc(StoryModeFeaturePlugIn.RheaNumber, "Rhea");
+        player.Attributes![Stats.Resets] = 75;
+        StoryProgress.SetFinishedStep(player, StoryScript.ThirdMemory);
+        Assert.That(story.GetNextStep(player)?.Number, Is.EqualTo(StoryScript.RunedilSpell));
+        Assert.That(story.GetMark(player, stranger), Is.EqualTo(SkillQuestMark.Available));
+        Assert.That(story.GetMark(player, rhea), Is.EqualTo(SkillQuestMark.None));
+
+        StoryProgress.AcceptMission(player);
+        Assert.That(story.GetMark(player, stranger), Is.EqualTo(SkillQuestMark.None));
+        Assert.That(story.GetMark(player, rhea), Is.EqualTo(SkillQuestMark.Ready));
+        var lines = new List<SkillQuestLine>();
+        story.AddTrackerLines(player, lines);
+        Assert.That(lines.Select(l => l.Text), Is.EqualTo(new[] { "Historia: El hechizo de Runedil", "  Llevaselo a Rhea (Elbeland)" }));
+
+        StoryProgress.SetFinishedStep(player, StoryScript.RunedilSpell);
+        Assert.That(story.GetMark(player, rhea), Is.EqualTo(SkillQuestMark.None));
+    }
+
+    /// <summary>
+    /// Tests a mission with a duel after the objective: the duel won counts one above the objective.
+    /// </summary>
+    [Test]
+    public async ValueTask MissionWithDuelAsync()
+    {
+        var (story, player) = await CreateAsync().ConfigureAwait(false);
+        var stranger = CreateNpc(479, StoryScript.StrangerName);
+        player.Attributes![Stats.Resets] = 90;
+        StoryProgress.SetFinishedStep(player, StoryScript.RunedilSpell);
+        var step = story.GetNextStep(player)!;
+        Assert.That(step is { Number: StoryScript.SonOfGaion, DuelAfterTurnIn: true }, Is.True);
+        StoryProgress.AcceptMission(player);
+        StoryProgress.SetMissionCount(player, 299);
+        Assert.That(story.GetMark(player, stranger), Is.EqualTo(SkillQuestMark.InProgress));
+        StoryProgress.SetMissionCount(player, 300);
+        Assert.That(story.GetMark(player, stranger), Is.EqualTo(SkillQuestMark.Ready));
+        var lines = new List<SkillQuestLine>();
+        story.AddTrackerLines(player, lines);
+        Assert.That(lines[^1].Text, Is.EqualTo("  Batite a duelo con Artorias (Lorencia)"));
+
+        StoryProgress.SetMissionCount(player, 301);
+        lines.Clear();
+        story.AddTrackerLines(player, lines);
+        Assert.That(lines[^1].Text, Is.EqualTo("  Volvé con Artorias (Lorencia)"));
+    }
+
+    /// <summary>
+    /// Tests that the count of a mission doesn't touch the flags, and the other way around.
+    /// </summary>
+    [Test]
+    public async ValueTask MissionCountKeepsTheFlagsAsync()
+    {
+        var (_, player) = await CreateAsync().ConfigureAwait(false);
+        var character = player.SelectedCharacter!;
+        StoryProgress.AddFlag(player, StoryFlags.DungeonFinished);
+        StoryProgress.AcceptMission(player);
+        StoryProgress.SetMissionCount(player, 300);
+        StoryProgress.AddFlag(player, StoryFlags.SecondPartOrder);
+        Assert.That(StoryProgress.GetMissionCount(character), Is.EqualTo(300));
+        Assert.That(StoryProgress.GetFlags(character), Is.EqualTo(StoryFlags.DungeonFinished | StoryFlags.MissionAccepted | StoryFlags.SecondPartOrder));
+    }
+
+    /// <summary>
+    /// Tests that a character which saw the memory of the first seal when it was step 10 skips the missions which are
+    /// before it now.
+    /// </summary>
+    [Test]
+    public async ValueTask OldProgressOfTheFirstSealAsync()
+    {
+        var (story, player) = await CreateAsync().ConfigureAwait(false);
+        var character = player.SelectedCharacter!;
+        StoryProgress.SetFinishedStep(player, StoryScript.SecondMemory);
+        var progress = character.Attributes.First(a => a.Definition!.Id == Stats.StoryProgress.Id);
+        progress.Value = 10;
+        StoryProgress.SetFlags(player, StoryFlags.DungeonFinished);
+        Assert.That(StoryProgress.GetFinishedStep(character), Is.EqualTo(StoryScript.ThirdMemory));
+
+        StoryProgress.SetFinishedStep(player, StoryScript.SunkenKingdom);
+        Assert.That(StoryProgress.GetFinishedStep(character), Is.EqualTo(StoryScript.SunkenKingdom), "a new progress");
+        Assert.That(story.GetNextStep(player)?.Number, Is.EqualTo(StoryScript.Ring));
     }
 
     /// <summary>

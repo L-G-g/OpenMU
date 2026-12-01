@@ -832,6 +832,16 @@ public sealed class StorySceneContext : MiniGameContext
             }
 
             await Task.Delay(CurtainDelay, cancellationToken).ConfigureAwait(false);
+
+            // The cues of the first line set the stage before the text starts, for example a figure of stone.
+            foreach (var cue in memory.Cues ?? [])
+            {
+                if (cue.Line <= 0)
+                {
+                    await this.PlayCueAsync(cue).ConfigureAwait(false);
+                }
+            }
+
             await this.RefreshActorsAsync().ConfigureAwait(false);
             await owner.ShowGoldenMessageAsync(memory.Title).ConfigureAwait(false);
             await owner.InvokeViewPlugInAsync<IStorySceneViewPlugIn>(p => p.ShowMemoryAsync(memory)).ConfigureAwait(false);

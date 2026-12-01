@@ -485,10 +485,9 @@ public sealed class DungeonContext : MiniGameContext
             }
 
             if (isFinished
-                && this._dungeon.Number == DungeonDefaults.DeviasDungeonNumber
                 && Story.StoryModeFeaturePlugIn.Get(this.GameContext) is { } story)
             {
-                await this.ForEachPlayerAsync(player => story.OnDungeonFinishedAsync(player).AsTask()).ConfigureAwait(false);
+                await this.ForEachPlayerAsync(player => story.OnDungeonFinishedAsync(player, this._dungeon.Number).AsTask()).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
