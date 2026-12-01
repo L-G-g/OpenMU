@@ -643,6 +643,42 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
     }
 
     /// <summary>
+    /// Completes the objective of the mission of the next step of a player (for game masters, to test the turn-in):
+    /// the mission is accepted, if it wasn't, and the count reaches the objective.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c>, if the next step is a mission with an objective.</returns>
+    public async ValueTask<bool> CompleteObjectiveAsync(Player player)
+    {
+        if (player.SelectedCharacter is not { } character
+            || this.GetNextStep(player) is not { Kind: StoryStepKind.Errand, Objective: { } objective } step)
+        {
+            return false;
+        }
+
+        if (!StoryProgress.GetFlags(character).HasFlag(StoryFlags.MissionAccepted))
+        {
+            StoryProgress.AcceptMission(player);
+        }
+
+        if (StoryProgress.GetMissionCount(character) < objective.Count)
+        {
+            StoryProgress.SetMissionCount(player, objective.Count);
+        }
+
+        player.Logger.LogInformation("Story: a game master completed the objective of the step {Step} for {Character}.", step.Number, character.Name);
+        var actor = GetCurrentActor(character, step);
+        await player.ShowBlueMessageAsync($"Historia: objetivo cumplido ({RemoveAccents(objective.ItemName)} {objective.Count}/{objective.Count}). Volve con {GetActorName(actor, StoryProgress.GetFinishedStep(character), false)} ({RemoveAccents(GetActorPlace(step, actor))}).").ConfigureAwait(false);
+        if (player.CurrentMiniGame is StoryBattleContext && player.CurrentMap is { } battleMap)
+        {
+            LeaveBattleLater(battleMap);
+        }
+
+        await RefreshAsync(player).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
     /// Sets the progress of a player, for tests by a game master.
     /// </summary>
     /// <param name="player">The player.</param>
