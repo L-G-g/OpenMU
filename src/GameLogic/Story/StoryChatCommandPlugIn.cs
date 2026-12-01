@@ -14,12 +14,13 @@ using MUnique.OpenMU.PlugIns;
 /// <c>/historia &lt;button id&gt; &lt;npc id&gt;</c> presses a button of the scene of the NPC, and
 /// <c>/historia hablar &lt;npc id&gt;</c> starts the scene of an NPC. Game masters can also use
 /// <c>/historia paso &lt;number&gt;</c> (sets the last finished step, 0 starts again), <c>/historia dungeon</c>
-/// (counts the dungeon of Devias as finished), <c>/historia resets &lt;number&gt;</c> (sets the resets of the character,
+/// (counts the dungeon of Devias as finished), <c>/historia completar</c> (completes the objective of the accepted
+/// mission, so that it can be turned in), <c>/historia resets &lt;number&gt;</c> (sets the resets of the character,
 /// for tests) and <c>/historia info</c>.
 /// </summary>
 [Guid("2F8C5A17-6D3E-4B91-A7C4-5E9B1D3F8A62")]
 [PlugIn]
-[Display(Name = "Chat command: /historia", Description = "The chat command of the story mode, which cinematicas.dll sends: /historia <button id> <npc id>, /historia hablar <npc id>, /historia linea <number> and /historia salir (in a memory). Game masters: /historia paso <number>, /historia dungeon, /historia resets <number>, /historia orden (the questline), /historia anim <actor> <hex> (in a memory: an actor plays an animation). Everyone: /historia info.")]
+[Display(Name = "Chat command: /historia", Description = "The chat command of the story mode, which cinematicas.dll sends: /historia <button id> <npc id>, /historia hablar <npc id>, /historia linea <number> and /historia salir (in a memory). Game masters: /historia paso <number>, /historia dungeon, /historia completar (completes the objective of the accepted mission), /historia resets <number>, /historia orden (the questline), /historia anim <actor> <hex> (in a memory: an actor plays an animation). Everyone: /historia info.")]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class StoryChatCommandPlugIn : IChatCommandPlugIn
 {
@@ -68,6 +69,9 @@ public sealed class StoryChatCommandPlugIn : IChatCommandPlugIn
                 StoryProgress.AddFlag(player, StoryFlags.DungeonFinished);
                 await story.SetProgressAsync(player, StoryProgress.GetFinishedStep(player.SelectedCharacter!)).ConfigureAwait(false);
                 await ShowInfoAsync(player, story).ConfigureAwait(false);
+                return;
+            case "completar" when isGameMaster:
+                await story.CompleteObjectiveAsync(player).ConfigureAwait(false);
                 return;
             case "resets" when isGameMaster && arguments.Count == 2 && int.TryParse(arguments[1], out var resets) && player.Attributes is { } attributes:
                 attributes[Attributes.Stats.Resets] = Math.Max(resets, 0);

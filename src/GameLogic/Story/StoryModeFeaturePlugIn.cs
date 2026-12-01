@@ -665,6 +665,54 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
     }
 
     /// <summary>
+    /// Completes the objective of the accepted mission of a player, for tests by a game master: the mission is then
+    /// ready to be turned in (or, with a duel after it, ready for the duel).
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask CompleteObjectiveAsync(Player player)
+    {
+        if (player.SelectedCharacter is not { } character
+            || this.GetNextStep(player) is not { Kind: StoryStepKind.Errand } step)
+        {
+            await player.ShowBlueMessageAsync("Historia: el paso actual no es una mision.").ConfigureAwait(false);
+            return;
+        }
+
+        if (GetErrandPhase(character, step) != ErrandPhase.InProgress)
+        {
+            await player.ShowBlueMessageAsync("Historia: la mision no esta en curso (acepta la mision primero, o ya esta lista para entregar).").ConfigureAwait(false);
+            return;
+        }
+
+        if (step.Objective is not { } objective)
+        {
+            await player.ShowBlueMessageAsync("Historia: esta mision no tiene objetivo; solo hay que entregarla.").ConfigureAwait(false);
+            return;
+        }
+
+        if (!StoryProgress.SetMissionCount(player, objective.Count))
+        {
+            return;
+        }
+
+        player.Logger.LogInformation("Story: {Character} completed the objective of the step {Step} by command.", character.Name, step.Number);
+        await player.ShowGoldenMessageAsync($"{RemoveAccents(objective.ItemName)}: {objective.Count}/{objective.Count}").ConfigureAwait(false);
+        var turnInActor = GetCurrentActor(character, step);
+        var actor = GetActorName(turnInActor, StoryProgress.GetFinishedStep(character), false);
+        await player.ShowBlueMessageAsync($"Historia: volve con {actor} ({RemoveAccents(GetActorPlace(step, turnInActor))}).").ConfigureAwait(false);
+
+        if (player.CurrentMiniGame is StoryBattleContext && player.CurrentMap is { } battleMap)
+        {
+            // The foes of the battle aren't needed anymore: the player goes back like after the last one fell.
+            await this._foes.RemoveAsync(battleMap).ConfigureAwait(false);
+            LeaveBattleLater(battleMap);
+        }
+
+        await RefreshAsync(player).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Gets the next step of a player.
     /// </summary>
     /// <param name="player">The player.</param>
