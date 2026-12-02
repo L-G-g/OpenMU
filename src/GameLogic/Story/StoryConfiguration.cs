@@ -250,13 +250,37 @@ public class StoryConfiguration
     public int LastPageMinimumResets { get; set; } = 300;
 
     /// <summary>
-    /// Gets or sets the multiplier for the health of the foes which the story summons (steps 19, 21 and 23).
+    /// Gets or sets the minimum resets of step 24, in which the seer of Kalima 7 shows the seventh memory.
+    /// </summary>
+    [Display(Name = "Step 24 (seer of Kalima 7, seventh memory): minimum resets", Description = "The minimum resets to watch the seventh memory (Runedil sends Artorias through the time) with the seer at the entrance of Kalima 7.")]
+    public int SeventhMemoryMinimumResets { get; set; } = 360;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 25, in which the player chooses between Artorias and Lemuria.
+    /// </summary>
+    [Display(Name = "Step 25 (the choice): minimum resets", Description = "The minimum resets for the choice between Artorias (in Lorencia) and Lumen (Lemuria, in the tavern). The choice is final for the character.")]
+    public int ChoiceMinimumResets { get; set; } = 360;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of the battles of steps 26 and 27 in the Lost Tower.
+    /// </summary>
+    [Display(Name = "Steps 26/27 (the battle of the seal / the bond): minimum resets", Description = "The minimum resets for the battle in the hall of the four pits of the Lost Tower, on the side of Artorias (Kundun and his guard) or of Lemuria (the four guardians of the pits).")]
+    public int FinalBattleMinimumResets { get; set; } = 370;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 28, the epilogue with Lumen.
+    /// </summary>
+    [Display(Name = "Step 28 (epilogue): minimum resets", Description = "The minimum resets for the last talk with Lumen.")]
+    public int EpilogueMinimumResets { get; set; } = 370;
+
+    /// <summary>
+    /// Gets or sets the multiplier for the health of the foes which the story summons (steps 19, 21, 23, 26 and 27).
     /// </summary>
     [Display(Name = "Summoned foes: health multiplier", Description = "Multiplies the health of the commanders of Karutan, Balgass and Selupan which appear for a mission (on top of their own multipliers and the map difficulty scaler).")]
     public float SummonedFoesHealthMultiplier { get; set; } = 1;
 
     /// <summary>
-    /// Gets or sets the multiplier for the damage and defense of the foes which the story summons (steps 19, 21 and 23).
+    /// Gets or sets the multiplier for the damage and defense of the foes which the story summons (steps 19, 21, 23, 26 and 27).
     /// </summary>
     [Display(Name = "Summoned foes: damage and defense multiplier", Description = "Multiplies the damage and the defense of the commanders of Karutan, Balgass and Selupan which appear for a mission.")]
     public float SummonedFoesCombatMultiplier { get; set; } = 1;
@@ -318,6 +342,10 @@ public class StoryConfiguration
         StoryScript.WolfAltars => this.WolfAltarsMinimumResets,
         StoryScript.SixthMemory => this.SixthMemoryMinimumResets,
         StoryScript.LastPage => this.LastPageMinimumResets,
+        StoryScript.SeventhMemory => this.SeventhMemoryMinimumResets,
+        StoryScript.Choice => this.ChoiceMinimumResets,
+        StoryScript.SealBattle or StoryScript.TheBond => this.FinalBattleMinimumResets,
+        StoryScript.Epilogue => this.EpilogueMinimumResets,
         _ => 0,
     };
 

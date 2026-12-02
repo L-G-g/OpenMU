@@ -49,6 +49,13 @@ public class NewNpcsInScopePlugIn : INewNpcsInScopePlugIn
             // NPCs of the story which the client sees as characters, e.g. the stranger of Lorencia.
             foreach (var npc in npcs.ToList())
             {
+                if (npc is not Monster && story.IsHiddenFor(npc, this._player))
+                {
+                    // An NPC of the story which left it for this player, e.g. Artorias after the end.
+                    npcs.Remove(npc);
+                    continue;
+                }
+
                 if (npc is not Monster && story.GetPlayerLook(npc, this._player) is var (appearance, name))
                 {
                     npcs.Remove(npc);

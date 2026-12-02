@@ -218,6 +218,18 @@ public sealed record StoryMemory(
     private const int SealedSecneum = 5;
     private const int SealedLemuria = 6;
     private const int SealedLemuriaEnters = 15;
+    private const int DepartureRunedil = 0;
+    private const int DepartureArtorias = 1;
+    private const int DepartureMuren = 2;
+    private const int ClimaxKundun = 0;
+    private const int ClimaxArtorias = 1;
+    private const int ClimaxSecneum = 2;
+    private const int ClimaxLemuria = 3;
+    private const int ClimaxSebina = 4;
+    private const int SealClimaxLemuriaEnters = 5;
+    private const int SealClimaxSacrifice = 6;
+    private const int BondClimaxArtoriasEnters = 6;
+    private const int BondClimaxSacrifice = 8;
     private const int Groom = 0;
     private const int WeddingBride = 1;
     private const int Seliane = 2;
@@ -297,6 +309,15 @@ public sealed record StoryMemory(
     ];
 
     /// <summary>
+    /// Gets what the seer says before it shows the <see cref="Departure"/> memory.
+    /// </summary>
+    public static IReadOnlyList<string> DepartureSeerText { get; } =
+    [
+        "Llegaste al fondo. Estas son las piedras más viejas de Kalima, y la última cosa que recuerdan de arriba es una iglesia vacía, la noche después del sello.",
+        "Un emperador, un mago de las dimensiones y un muchacho que acababa de perder a su padre. Lo que decidieron esa noche te trajo hasta aquí. ¿Te lo muestro?",
+    ];
+
+    /// <summary>
     /// Gets what the seer says when the player watches a memory again.
     /// </summary>
     public static IReadOnlyList<string> SeerAgainText { get; } =
@@ -362,6 +383,11 @@ public sealed record StoryMemory(
     /// The skill which Etramu casts at Mephis when the seal closes: Lightning.
     /// </summary>
     public const short LightningSkill = 3;
+
+    /// <summary>
+    /// The skill which Runedil casts at Artorias when he sends him through the time: Sleep, the purple magic of a summoner.
+    /// </summary>
+    public const short SleepSkill = 219;
 
     /// <summary>
     /// The animation of a character which stands, which ends a pose.
@@ -823,4 +849,170 @@ public sealed record StoryMemory(
             new(16, SealedLemuria, StoryMemoryCueKind.Leave, new Point(21, 212)),
         ],
         SealStageLevel);
+
+    /// <summary>
+    /// Gets the seventh memory (shown in Kalima 7): the night after the seal, in the church of Devias, Emperor Muren and the
+    /// dimension wizard Runedil send Artorias, the son of Gaion, a thousand years ahead. The spell binds his life to the seal,
+    /// and the emperor pays the jump with what is left of his own life.
+    /// </summary>
+    public static StoryMemory Departure { get; } = new(
+        "Hace mil años, la noche despues del sello...",
+        new Point(20, 21),
+        new StoryMemoryCamera(new Point(15, 26), 165, -45, 48.5f, 1350),
+        [
+            // Demonic set and Book of Lagle, behind the altar like the bishop of the wedding.
+            new StoryMemoryActor("Runedil", "Runedil", SpectreKind.Summoner, 11, [(7, 42), (8, 42), (9, 42), (10, 42), (11, 42), (5, 23)], new Point(11, 26), new Point(13, 26)),
+
+            // Storm Crow set and Lightning Sword, like the stranger of the present; he comes in through the door.
+            new StoryMemoryActor("Artorias", "Artorias", SpectreKind.Gladiator, 9, [(8, 15), (9, 15), (10, 15), (11, 15), (0, 14)], new Point(29, 26), new Point(13, 26), EntersAtLine: 1, WalksTo: new Point(16, 26)),
+
+            new StoryMemoryActor("Muren", "Emperador Muren", SpectreKind.Lord, 13, [(7, 38), (8, 38), (9, 38), (10, 38), (11, 38)], new Point(14, 25), new Point(12, 25)),
+        ],
+        [
+            new(DepartureMuren, "No hay cuerpo que enterrar. La torre se quedó con Gaion, como se quedó con Mephis. Este altar es todo lo que el Imperio le puede dar."),
+            new(DepartureArtorias, "Me mandó llamar, majestad. Si es para darme el pésame, ya lo escuché de cien bocas."),
+            new(DepartureMuren, "No. Es para pedirte algo que no le pediría a nadie más. Runedil, díselo tú."),
+            new(DepartureRunedil, "El sello de Etramu va a durar mil años, ni uno más. Y cuando caiga, nadie en ese tiempo va a recordar qué hay bajo la torre. El emperador se encargó de eso."),
+            new(DepartureRunedil, "Puedo abrir un camino a través del tiempo. Pero el que lo cruce necesita un ancla, y el único ancla que tengo es el sello. Vivirás lo que él dure. Ni un día más."),
+            new(DepartureArtorias, "Entonces viviremos lo mismo, él y yo. Me parece justo: él se llevó a mi padre."),
+            new(DepartureRunedil, "No es tan simple. Un salto de mil años se come una vida entera, y la tuya recién empieza. No alcanza."),
+            new(DepartureMuren, "La mía sí. Lo que me queda de ella, al menos."),
+            new(DepartureArtorias, "¡Majestad! No puede..."),
+            new(DepartureMuren, "Puedo, y es una orden. Fui yo quien mandó borrar este día de la memoria de todos. Que al menos uno de nosotros esté ahí cuando haga falta recordarlo."),
+            new(DepartureMuren, "Ve, hijo de Gaion. Busca aliados en ese tiempo, y cuando llegue el día, termina lo que nosotros no pudimos."),
+            new(DepartureRunedil, "Arrodíllate ante el altar. No sentirás dolor... al principio."),
+            new(DepartureArtorias, "Padre... nos vemos en mil años."),
+            new(DepartureRunedil, "(La luz violeta se lo lleva. El emperador cae de rodillas, más viejo de lo que era un momento antes.) Está hecho, majestad."),
+            new(DepartureMuren, "Mil años... Que los dioses lo acompañen. Nadie más va a poder."),
+        ],
+        "Volver a Kalima",
+        null,
+        [
+            // He walks to the altar, kneels, and the spell takes him.
+            new(11, DepartureArtorias, StoryMemoryCueKind.Walk, new Point(13, 26)),
+            new(12, DepartureArtorias, StoryMemoryCueKind.Animate, Animation: KneelAnimation, Holds: true),
+            new(12, DepartureRunedil, StoryMemoryCueKind.Cast, TargetActor: DepartureArtorias, Skill: SleepSkill),
+            new(13, DepartureArtorias, StoryMemoryCueKind.Leave, new Point(13, 26)),
+            new(13, DepartureMuren, StoryMemoryCueKind.Animate, Animation: KneelAnimation, Holds: true),
+        ]);
+
+    /// <summary>
+    /// Gets the end of the side of Artorias (step <see cref="StoryScript.SealBattle"/>): in the hall of the four pits,
+    /// Kundun is on his knees after the battle, Artorias can't kill him without freeing the titan, and Lemuria comes;
+    /// then the common end (<see cref="GetSacrificeLines"/>).
+    /// </summary>
+    public static StoryMemory SealClimax { get; } = new(
+        "Hoy, en la sala de las cuatro fosas...",
+        new Point(27, 212),
+        new StoryMemoryCamera(new Point(28, 212), 218, 0, 48.5f, 1500),
+        GetClimaxActors(lemuriaSpot: new Point(25, 211), lemuriaEntersAtLine: SealClimaxLemuriaEnters, artoriasSpot: new Point(26, 212), artoriasEntersAtLine: 0, sebinaEntersAtLine: SealClimaxSacrifice),
+        [
+            new(ClimaxKundun, "Hijo de Gaion... Tienes sus ojos. Él también me miró así, antes de caer."),
+            new(ClimaxArtorias, "No hables de él. Tú no. Mil años crucé para este momento."),
+            new(ClimaxSecneum, "¿Para qué? Mortal, todavía no lo entiendes. Si rompes este cuerpo, yo quedo libre. Si lo dejas, termino de despertar en él. Elige cómo quieres perder."),
+            new(ClimaxArtorias, "(Artorias levanta la espada sobre Kundun... y se detiene.)"),
+            new(ClimaxKundun, "Hazlo, muchacho. Etramu no pudo. Muren no pudo. Que al menos alguien pueda."),
+            new(ClimaxLemuria, "¡No! ¡Artorias, baja esa espada! ¡Es él, todavía es él!"),
+            .. GetSacrificeLines(),
+        ],
+        "Volver",
+        null,
+        [
+            new(2, ClimaxKundun, StoryMemoryCueKind.Cast, TargetActor: ClimaxArtorias),
+            new(3, ClimaxArtorias, StoryMemoryCueKind.Walk, new Point(28, 212)),
+            .. GetSacrificeCues(SealClimaxSacrifice),
+        ],
+        SealStageLevel);
+
+    /// <summary>
+    /// Gets the end of the side of Lemuria (step <see cref="StoryScript.TheBond"/>): the pits are dark, Lemuria calls Mephis
+    /// with the vow of the wedding, he answers, but he can't come back; Artorias arrives, and then the common end
+    /// (<see cref="GetSacrificeLines"/>).
+    /// </summary>
+    public static StoryMemory BondClimax { get; } = new(
+        "Hoy, en la sala de las cuatro fosas...",
+        new Point(27, 212),
+        new StoryMemoryCamera(new Point(28, 212), 218, 0, 48.5f, 1500),
+        GetClimaxActors(lemuriaSpot: new Point(26, 212), lemuriaEntersAtLine: 0, artoriasSpot: new Point(21, 211), artoriasEntersAtLine: BondClimaxArtoriasEnters, sebinaEntersAtLine: BondClimaxSacrifice, artoriasWalksTo: new Point(26, 211)),
+        [
+            new(ClimaxLemuria, "Las fosas se apagaron. Mephis... ¿me escuchas? Soy yo. Volví por ti."),
+            new(ClimaxKundun, "Le... muria..."),
+            new(ClimaxSecneum, "La novia otra vez. Mil años, y sigues golpeando la misma puerta. Ábrela, entonces: yo también te estaba esperando."),
+            new(ClimaxLemuria, "No te hablo a ti. Mephis, mírame. Me prometiste caminar a mi lado en la luz y en la oscuridad. ¿Lo aceptas todavía?"),
+            new(ClimaxKundun, "Acepto. Hoy, mañana y siempre."),
+            new(ClimaxKundun, "Lemuria... déjame ir. No puedo volver contigo. Si salgo de esta piedra, él sale conmigo."),
+            new(ClimaxArtorias, "Ya lo ves. Viste lo mismo que mi padre, y él murió por no creerlo."),
+            new(ClimaxLemuria, "¡No te acerques! No vas a matarlo. No mientras yo respire."),
+            .. GetSacrificeLines(),
+        ],
+        "Volver",
+        null,
+        [
+            new(2, ClimaxKundun, StoryMemoryCueKind.Cast, TargetActor: ClimaxLemuria),
+            new(4, ClimaxLemuria, StoryMemoryCueKind.Animate, Animation: KneelAnimation, Holds: true),
+            new(7, ClimaxLemuria, StoryMemoryCueKind.StandUp),
+            .. GetSacrificeCues(BondClimaxSacrifice),
+        ],
+        SealStageLevel);
+
+    private static IReadOnlyList<StoryMemoryActor> GetClimaxActors(Point lemuriaSpot, int lemuriaEntersAtLine, Point artoriasSpot, int artoriasEntersAtLine, int sebinaEntersAtLine, Point? artoriasWalksTo = null)
+    {
+        var lemuriaWalksTo = lemuriaEntersAtLine > 0 ? lemuriaSpot : (Point?)null;
+        return
+        [
+            new StoryMemoryActor("Kundun", "Kundun", SpectreKind.Mage, 0, [], new Point(30, 212), new Point(25, 212), NpcNumber: KundunLookNumber),
+
+            // Hurricane set and Rune Blade, the look of Artorias in the present.
+            new StoryMemoryActor("Artorias", "Artorias", SpectreKind.Gladiator, 13, [(8, 23), (9, 23), (10, 23), (11, 23), (0, 31)], artoriasSpot, new Point(30, 212), EntersAtLine: artoriasEntersAtLine, WalksTo: artoriasWalksTo),
+            new StoryMemoryActor("Secneum", "Secneum", SpectreKind.Mage, 0, [], new Point(30, 212), new Point(30, 212), IsVoice: true),
+
+            // Guardian set, like at the wedding; on the side of Artorias she runs in from the stairs.
+            new StoryMemoryActor("Lemuria", "Lumen (Lemuria)", SpectreKind.Elf, 13, [(7, 14), (8, 14), (9, 14), (10, 14), (11, 14)], lemuriaEntersAtLine > 0 ? new Point(21, 212) : lemuriaSpot, new Point(30, 212), EntersAtLine: lemuriaEntersAtLine, WalksTo: lemuriaWalksTo),
+
+            // Sebina with the whole page of Etramu.
+            new StoryMemoryActor("Sebina", "Sebina", SpectreKind.Mage, 0, [], new Point(24, 213), new Point(30, 212), EntersAtLine: sebinaEntersAtLine, NpcNumber: StoryModeFeaturePlugIn.SebinaNumber),
+        ];
+    }
+
+    /// <summary>
+    /// Gets the lines of the end which both sides share: Sebina reads the whole sentence of Etramu, Artorias understands
+    /// that Kalima is the seal outside the world, refuses the immortality which Lemuria offers him, and takes Kundun there.
+    /// </summary>
+    private static IReadOnlyList<StoryMemoryLine> GetSacrificeLines() =>
+    [
+        new(ClimaxSebina, "¡Esperen! (Sebina llega corriendo, con las dos mitades de la página unidas.) La frase de Etramu... la frase entera. Escuchen."),
+        new(ClimaxSebina, "«No se lo puede matar sin liberarlo. No se lo puede liberar sin perderlo. Solo queda una puerta: un sello que no viva en este mundo.»"),
+        new(ClimaxArtorias, "Un sello que no viva en este mundo... Kalima. La herida. Tierra arrancada del mundo, flotando sobre la nada."),
+        new(ClimaxSebina, "Si lo encierran allí, el titán no tendrá un mundo donde despertar. Pero alguien tiene que sostener el sello desde adentro, para siempre."),
+        new(ClimaxLemuria, "Entonces que sea yo. Lo esperé mil años; puedo esperar el resto de la eternidad a su lado."),
+        new(ClimaxArtorias, "No. Tú tienes que quedarte a recordarlo. Fue lo que nos faltó la última vez: alguien que recordara."),
+        new(ClimaxArtorias, "Yo vivo lo que dura el sello. Runedil me ató a él. Cuando este sello se cierre, mi vida se cierra con él. Siempre fue mi camino."),
+        new(ClimaxLemuria, "Puedo darte lo que me dio a mí la espera: una vida que no se acaba. Quédate, Artorias. Ya pagaste bastante."),
+        new(ClimaxArtorias, "Una vida que no se acaba, esperando a alguien que no vuelve... Tú sabes mejor que nadie lo que cuesta. No, gracias."),
+        new(ClimaxArtorias, "(Artorias clava la espada en el suelo y abraza a Kundun.) Ven, Mephis. Vamos a un lugar donde nadie te pueda usar."),
+        new(ClimaxKundun, "Gracias... hijo de Gaion."),
+        new(ClimaxSecneum, "¡No! ¡Suéltame, mortal! ¡NO!"),
+        new(ClimaxArtorias, "Ahora sabes lo que cuesta un sello. No dejes que lo olviden otra vez."),
+        new(ClimaxSebina, "(La sala queda en silencio. Muy lejos, bajo los pies, Kalima tiembla una última vez.) Se fueron. Los dos."),
+        new(ClimaxLemuria, "Adiós, Mephis. Adiós, Artorias. Esta vez no voy a esperar sola: voy a recordar."),
+    ];
+
+    private static IReadOnlyList<StoryMemoryCue> GetSacrificeCues(int first) =>
+    [
+        // The two women look at Sebina when she reads.
+        new(first, ClimaxLemuria, StoryMemoryCueKind.Turn, new Point(24, 213)),
+        new(first, ClimaxArtorias, StoryMemoryCueKind.Turn, new Point(24, 213)),
+        new(first + 4, ClimaxArtorias, StoryMemoryCueKind.Turn, new Point(30, 212)),
+
+        // He walks to Kundun and binds him and himself with the chains of light.
+        new(first + 9, ClimaxArtorias, StoryMemoryCueKind.Walk, new Point(29, 212)),
+        new(first + 11, ClimaxArtorias, StoryMemoryCueKind.Chain, TargetActor: ClimaxKundun),
+        new(first + 11, ClimaxKundun, StoryMemoryCueKind.Cast, TargetActor: ClimaxArtorias),
+
+        // Both sink into the seal.
+        new(first + 13, ClimaxArtorias, StoryMemoryCueKind.Unchain),
+        new(first + 13, ClimaxArtorias, StoryMemoryCueKind.Leave, new Point(30, 212)),
+        new(first + 13, ClimaxKundun, StoryMemoryCueKind.Leave, new Point(30, 212)),
+        new(first + 14, ClimaxLemuria, StoryMemoryCueKind.Animate, Animation: KneelAnimation, Holds: true),
+    ];
 }

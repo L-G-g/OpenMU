@@ -39,7 +39,7 @@ using MUnique.OpenMU.PlugIns;
 [PlugIn]
 [Display(Name = PlugInName, Description = PlugInDescription)]
 [Guid("7E4B1D93-2C6A-4F58-B3E7-9A1C5D8F2B46")]
-public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, IAttackableGotKilledPlugIn, IDisabledByDefault,
+public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, IAttackableGotKilledPlugIn, IAttackableGotHitPlugIn, IDisabledByDefault,
     IObjectAddedToMapPlugIn, IObjectRemovedFromMapPlugIn, ISupportCustomConfiguration<StoryConfiguration>, ISupportDefaultCustomConfiguration
 {
     /// <summary>
@@ -170,18 +170,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         this._foes.OnKilled(monster);
         if (battleMap is not null)
         {
-            // A leader of a battle counts for everyone in it: the player and its party.
-            var mapNumberOfBattle = (short)battleMap.MapId;
-            foreach (var player in battleMap.GetPlayers())
-            {
-                await this.AdvanceMissionAsync(player, o => o.Kind == StoryObjectiveKind.SummonedFoes && o.MapNumber == mapNumberOfBattle).ConfigureAwait(false);
-            }
-
-            if (!this._foes.HasLivingLeaders(battleMap))
-            {
-                LeaveBattleLater(battleMap);
-            }
-
+            await this.OnLeaderDownAsync(battleMap).ConfigureAwait(false);
             return;
         }
 
@@ -214,6 +203,43 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
                      && (o.Target is null || o.Target == designation)
                      && (o.MapNumber < 0 || o.MapNumber == mapNumber)).ConfigureAwait(false);
         }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>A leader which falls before it dies (like Kundun, see <see cref="StoryFoe.FallsAtHealth"/>) leaves the battle and counts as killed.</remarks>
+    public void AttackableGotHit(IAttackable attackable, IAttacker attacker, HitInfo hitInfo)
+    {
+        if (attackable is not Monster monster
+            || !this._foes.TryFall(monster)
+            || this._foes.GetBattleOfLeader(monster) is not { } battleMap)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                this._foes.OnKilled(monster);
+                var name = monster.Definition.Designation.ValueInNeutralLanguage;
+                foreach (var player in battleMap.GetPlayers())
+                {
+                    await player.ShowGoldenMessageAsync($"{name} cae de rodillas.").ConfigureAwait(false);
+                }
+
+                if (monster.CurrentMap is { } map)
+                {
+                    await map.RemoveAsync(monster).ConfigureAwait(false);
+                }
+
+                monster.Dispose();
+                await this.OnLeaderDownAsync(battleMap).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+        });
     }
 
     /// <inheritdoc />
@@ -399,7 +425,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         if (GetActor(npc) is not { } actor
             || this.GetNextStep(player) is not { } step
             || player.SelectedCharacter is not { } character
-            || GetCurrentActor(character, step) != actor)
+            || (GetCurrentActor(character, step) != actor && !IsSecondActor(step, actor)))
         {
             return SkillQuestMark.None;
         }
@@ -469,6 +495,13 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             return;
         }
 
+        if (missing is null && step is { Kind: StoryStepKind.Choice, SecondActor: { } secondActor })
+        {
+            var finished = StoryProgress.GetFinishedStep(character);
+            lines.Add(new(SkillQuestTextColor.White, $"  Elegí: {GetActorName(step.Actor, finished, false)} o {GetActorName(secondActor, finished, false)} ({GetActorPlace(step)})"));
+            return;
+        }
+
         lines.Add(missing is null
             ? new(SkillQuestTextColor.White, $"  Hablá con {GetActorName(step.Actor, StoryProgress.GetFinishedStep(character), true)} ({GetActorPlace(step)})")
             : new(SkillQuestTextColor.Gray, $"  {missing}"));
@@ -504,7 +537,8 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         var finishedStep = StoryProgress.GetFinishedStep(character);
         foreach (var npc in npcs)
         {
-            if (GetActor(npc.Definition) is { } actor and (StoryActor.Stranger or StoryActor.Seer))
+            if (GetActor(npc.Definition) is { } actor and (StoryActor.Stranger or StoryActor.Seer)
+                && !IsGone(actor, finishedStep))
             {
                 var name = GetActorName(actor, finishedStep, false);
                 await player.InvokeViewPlugInAsync<IShowSpectresPlugIn>(p => p.ShowTitleAsync(npc, name)).ConfigureAwait(false);
@@ -518,6 +552,20 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         }
 
         await this.SendStrangerLetterIfNeededAsync(player, character).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Determines whether a player doesn't see an NPC of the story anymore: Artorias, after he sealed Kundun in Kalima.
+    /// </summary>
+    /// <param name="npc">The NPC.</param>
+    /// <param name="observer">The player who would see it.</param>
+    /// <returns><c>true</c>, if the client of the player doesn't get the NPC.</returns>
+    public bool IsHiddenFor(NonPlayerCharacter npc, Player observer)
+    {
+        return npc.Definition is { } definition
+               && GetActor(definition) is { } actor
+               && IsStoryPlayer(observer)
+               && IsGone(actor, StoryProgress.GetFinishedStep(observer.SelectedCharacter!));
     }
 
     /// <summary>
@@ -561,8 +609,13 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             return false;
         }
 
+        if (IsGone(actor, StoryProgress.GetFinishedStep(character)))
+        {
+            return false;
+        }
+
         var step = this.GetNextStep(player);
-        var isCurrentActor = step is not null && (GetCurrentActor(character, step) == actor || step.Actor == actor);
+        var isCurrentActor = step is not null && (GetCurrentActor(character, step) == actor || step.Actor == actor || IsSecondActor(step, actor));
         if ((onlyNextStep || actor == StoryActor.Rhea) && !isCurrentActor)
         {
             // Rhea is a merchant and teaches skills: she only talks about the story when it's her turn.
@@ -636,6 +689,16 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         if (step.Kind == StoryStepKind.Errand)
         {
             await this.HandleErrandButtonAsync(player, stepCharacter, npc, actor, step, buttonId).ConfigureAwait(false);
+            return;
+        }
+
+        if (step.Kind == StoryStepKind.Choice)
+        {
+            if (buttonId == StoryButton.ChooseId && (step.Actor == actor || IsSecondActor(step, actor)))
+            {
+                await this.ChooseSideAsync(player, step, actor == StoryActor.Lumen ? StorySide.Lemuria : StorySide.Artorias).ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -998,6 +1061,10 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             case ErrandPhase.ReadyToTurnIn when step.DuelAfterTurnIn && buttonId == StoryButton.DuelId:
                 await this.StartDuelAsync(player, step, npc).ConfigureAwait(false);
                 break;
+            case ErrandPhase.ReadyToTurnIn when !step.DuelAfterTurnIn && buttonId == StoryButton.FinishId && step.Memory is { } memory:
+                // The end of the mission is a memory of what happened; watching it finishes the step.
+                await this.StartMemoryAsync(player, npc, memory, step).ConfigureAwait(false);
+                break;
             case ErrandPhase.ReadyToTurnIn when !step.DuelAfterTurnIn && buttonId == StoryButton.FinishId:
             case ErrandPhase.DuelWon when buttonId == StoryButton.FinishId:
                 await this.FinishStepAsync(player, step).ConfigureAwait(false);
@@ -1020,6 +1087,23 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         await player.ShowBlueMessageAsync($"Mision aceptada: {RemoveAccents(step.Chapter)}.").ConfigureAwait(false);
         await RefreshAsync(player).ConfigureAwait(false);
         this.SummonFoesIfNeeded(player);
+    }
+
+    /// <summary>
+    /// Counts a leader of a battle which fell for everyone in it: the player and its party.
+    /// </summary>
+    private async ValueTask OnLeaderDownAsync(GameMap battleMap)
+    {
+        var mapNumberOfBattle = (short)battleMap.MapId;
+        foreach (var player in battleMap.GetPlayers())
+        {
+            await this.AdvanceMissionAsync(player, o => o.Kind == StoryObjectiveKind.SummonedFoes && o.MapNumber == mapNumberOfBattle).ConfigureAwait(false);
+        }
+
+        if (!this._foes.HasLivingLeaders(battleMap))
+        {
+            LeaveBattleLater(battleMap);
+        }
     }
 
     /// <summary>
@@ -1211,7 +1295,8 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             GetFamily(character.CharacterClass),
             HasClassChange(character.CharacterClass),
             teacher,
-            place);
+            place,
+            GetSide(character));
     }
 
     private static bool HasClassChange(CharacterClass? characterClass)
@@ -1231,6 +1316,11 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             && this.GetMissingRequirement(player, errand) is null)
         {
             return this.CreateErrandScene(player, character, errand, actor, title);
+        }
+
+        if (step is { Kind: StoryStepKind.Choice } choice && (choice.Actor == actor || IsSecondActor(choice, actor)))
+        {
+            return this.CreateChoiceScene(player, character, choice, actor, title);
         }
 
         if (step is null || step.Actor != actor)
@@ -1284,6 +1374,81 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             : new StoryScene(title, turnIn, [new(StoryButton.FinishId, step.TurnInLabel ?? "Continuar")], null);
     }
 
+    /// <summary>
+    /// Creates the scene of one of the two actors of the choice: what it asks, with the button to go with it.
+    /// </summary>
+    private StoryScene CreateChoiceScene(Player player, Character character, StoryStep step, StoryActor actor, string title)
+    {
+        if (this.GetMissingRequirement(player, step) is { } missing)
+        {
+            var text = this.GetQuestlineBlock(player, step) is null ? step.LockedText : StoryScript.QuestlineLockedText;
+            return new StoryScene(title, StoryScript.Paginate([text]), [new(StoryButton.CloseId, "Cerrar")], missing);
+        }
+
+        var context = CreateTextContext(player, character);
+        var isSecond = actor != step.Actor;
+        var lines = isSecond && step.SecondText is { } secondText ? secondText(context) : step.Text(context);
+        var label = isSecond ? step.SecondAcceptLabel ?? step.AcceptLabel : step.AcceptLabel;
+        return new StoryScene(title, StoryScript.Paginate(lines), [new(StoryButton.ChooseId, label), new(StoryButton.CloseId, "Volver más tarde")], null);
+    }
+
+    /// <summary>
+    /// Takes the choice of a player: the side is final, and the step of the other side is skipped.
+    /// </summary>
+    private async ValueTask ChooseSideAsync(Player player, StoryStep step, StorySide side)
+    {
+        if (player.SelectedCharacter is not { } character
+            || StoryProgress.GetFinishedStep(character) != step.Number - 1
+            || GetSide(character) != StorySide.None
+            || !StoryProgress.AddFlag(player, side == StorySide.Lemuria ? StoryFlags.SideLemuria : StoryFlags.SideArtorias))
+        {
+            return;
+        }
+
+        player.Logger.LogInformation("Story: {Character} chose the side of {Side}.", character.Name, side);
+        await player.ShowGoldenMessageAsync(side == StorySide.Lemuria ? "Elegiste ir con Lemuria." : "Elegiste ir con Artorias.").ConfigureAwait(false);
+        await this.FinishStepAsync(player, step).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Gets the side which a character chose in the step <see cref="StoryScript.Choice"/>.
+    /// </summary>
+    private static StorySide GetSide(Character character)
+    {
+        var flags = StoryProgress.GetFlags(character);
+        return flags.HasFlag(StoryFlags.SideLemuria) ? StorySide.Lemuria
+            : flags.HasFlag(StoryFlags.SideArtorias) ? StorySide.Artorias
+            : StorySide.None;
+    }
+
+    /// <summary>
+    /// Determines whether an actor is the second one of a step of the kind <see cref="StoryStepKind.Choice"/>.
+    /// </summary>
+    private static bool IsSecondActor(StoryStep step, StoryActor actor) => step is { Kind: StoryStepKind.Choice, SecondActor: { } second } && second == actor;
+
+    /// <summary>
+    /// Determines whether an actor isn't in the world anymore for a player: Artorias, after the end of the story.
+    /// </summary>
+    private static bool IsGone(StoryActor actor, int finishedStep) => actor == StoryActor.Stranger && finishedStep >= StoryScript.TheBond;
+
+    /// <summary>
+    /// Finishes the steps of the side which the player didn't choose, which follow its last finished step.
+    /// </summary>
+    private static void SkipStepsOfOtherSide(Player player, Character character)
+    {
+        var side = GetSide(character);
+        if (side == StorySide.None)
+        {
+            return;
+        }
+
+        while (StoryScript.GetStep(StoryProgress.GetFinishedStep(character) + 1) is { Side: not StorySide.None } next
+               && next.Side != side
+               && StoryProgress.SetFinishedStep(player, next.Number))
+        {
+        }
+    }
+
     private StoryScene CreateSeerScene(Player player, Character character, NonPlayerCharacter npc, StoryStep? step, string title)
     {
         if (step is { Actor: StoryActor.Seer } && ShowsMemoryOf(npc, step))
@@ -1321,6 +1486,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             StoryProgress.AddFlag(player, StoryFlags.DungeonFinished);
         }
 
+        SkipStepsOfOtherSide(player, character);
         player.Logger.LogInformation("Story: {Character} finished the step {Step} ({Chapter}).", character.Name, step.Number, step.Chapter);
         if (step.Reward is { } reward)
         {
@@ -1337,6 +1503,17 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
                 break;
             case StoryScript.OldWorld:
                 await player.ShowBlueMessageAsync("Fin de la primera parte de la historia. Una vidente te espera en la entrada de Kalima 1.").ConfigureAwait(false);
+                break;
+            case StoryScript.SeventhMemory:
+                await player.ShowGoldenMessageAsync("La tierra tiembla bajo la Torre Perdida...").ConfigureAwait(false);
+                await player.ShowBlueMessageAsync("Historia: llego la hora de elegir. Artorias y Lumen te esperan en Lorencia.").ConfigureAwait(false);
+                break;
+            case StoryScript.SealBattle:
+            case StoryScript.TheBond:
+                await player.ShowBlueMessageAsync("Historia: Lumen te espera en la taberna de Lorencia.").ConfigureAwait(false);
+                break;
+            case StoryScript.Epilogue:
+                await player.ShowBlueMessageAsync("Fin de la historia. Gracias por jugarla.").ConfigureAwait(false);
                 break;
             default:
                 break;
