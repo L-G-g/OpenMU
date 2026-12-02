@@ -164,6 +164,11 @@ public static class StoryScript
     /// </summary>
     public const string StrangerRealName = "Artorias";
 
+    /// <summary>
+    /// The subject of the letter of the stranger, which tells where he waits (before the duel of step 2).
+    /// </summary>
+    public const string StrangerLetterSubject = "Te estoy buscando";
+
     private const short IcarusNumber = 10;
 
     private const short AidaNumber = 33;
@@ -386,9 +391,9 @@ public static class StoryScript
             TurnInText: _ =>
             [
                 "Una carta. Sin firma, claro. Léela tú.",
-                "(La carta dice: «La dama de Lorencia agradece su devoción. El oro llegará con la próxima luna. Sigan debilitando el sello, como acordamos. Él volverá, y los que lo esperaron serán recordados.»)",
+                "(La carta dice: «Su devoción no pasa inadvertida. El oro llegará con la próxima luna. Sigan debilitando el sello, como acordamos. Él volverá, y los que lo esperaron serán recordados.»)",
                 "(Artorias la lee dos veces. Después la acerca a una antorcha y la deja arder hasta que no queda nada.)",
-                "Ya sé quién es. Todavía no es momento. Si te lo digo ahora, harás algo de lo que te vas a arrepentir... y ella lo sabría antes de que cruzaras la puerta. Hazte fuerte. Cuando llegue la hora, vas a tener que elegir sabiendo la verdad.",
+                "Ya sé quién es. Todavía no es momento. Si te lo digo ahora, harás algo de lo que te vas a arrepentir... y quien firmó esto sin firmar lo sabría antes de que cruzaras la puerta. Hazte fuerte. Cuando llegue la hora, vas a tener que elegir sabiendo la verdad.",
             ],
             TurnInLabel: "Continuar"),
         new(
@@ -412,7 +417,7 @@ public static class StoryScript
             [
                 "Necesito pedirte algo, y no quiero preguntas. Toma este amuleto. Es lo único que traje de mi tiempo, además de la espada.",
                 "En Elbeland vive una mujer llamada Rhea. Entiende de magia dimensional como pocos en esta época. Llévale el amuleto y pregúntale si todavía funciona. No le digas de quién es.",
-                "Y no se lo cuentes a Lumen. A nadie.",
+                "Y no se lo cuentes a nadie. A nadie, ¿me oíste?",
             ],
             "Todavía no. Hazte más fuerte y vuelve a buscarme.",
             "Rhea reconocio la magia de Runedil.",
@@ -474,8 +479,8 @@ public static class StoryScript
             ],
             "Sigue haciéndote fuerte. Cuando llegue el momento, tendré algo que contarte.",
             "Lumen te conto su verdad.",
-            Objective: new(StoryObjectiveKind.KillMonster, 3, "Plumas del Fénix", "Dark Phoenix en Icarus", "Dark Phoenix", IcarusNumber),
-            ProgressText: "Tres plumas del Fénix de la Oscuridad, en Icarus. Cuídate de sus llamas.",
+            Objective: new(StoryObjectiveKind.KillMonster, 3, "Plumas del Fénix", "Phoenix of Darkness en Icarus", "Dark Phoenix", IcarusNumber),
+            ProgressText: "Tres plumas del Fénix de la Oscuridad (Phoenix of Darkness), en Icarus. Cuídate de sus llamas.",
             TurnInText: c =>
             [
                 $"Tres plumas... Siguen tibias. Gracias, {c.PlayerName}.",
@@ -680,6 +685,19 @@ public static class StoryScript
     };
 
     /// <summary>
+    /// Gets the letter of the stranger to a player who can duel him now (step 2): where he waits. It has no accents,
+    /// like the other messages of the game.
+    /// </summary>
+    /// <param name="playerName">The name of the player.</param>
+    /// <param name="x">The x coordinate of the stranger in Lorencia.</param>
+    /// <param name="y">The y coordinate of the stranger in Lorencia.</param>
+    /// <returns>The text of the letter.</returns>
+    public static string GetStrangerLetter(string playerName, byte x, byte y)
+        => $"{playerName}: te vi irte y volver, una y otra vez, mas fuerte de lo que te fuiste. Tenemos que hablar, pero no en la taberna: alli hay oidos que escuchan demasiado. "
+           + $"Te espero en Lorencia, en la puerta de un patio amurallado, fuera de la zona segura. Coordenadas: {x}, {y}. "
+           + "Ven armado. -- Un forastero";
+
+    /// <summary>
     /// Gets the step with a number.
     /// </summary>
     /// <param name="number">The number.</param>
@@ -730,7 +748,7 @@ public static class StoryScript
         StoryClassFamily.Elf => "Las elfas como tú sellaron una alianza con el Imperio: gracias a ellas pudo domar la naturaleza rebelde del continente. Los bosques escuchaban su voz, y sus flechas cuidaban cada camino.",
         StoryClassFamily.Wizard => "Los altos magos como tú prestaron al Imperio su poder y su erudición. Los lideraba el propio Etramu Renos, mi antepasado. De sus torres salió la magia que selló a Kundun.",
         StoryClassFamily.Summoner => "Las invocadoras como tú le explicaron al Imperio cómo manejar la magia dimensional, ese don que solo unos pocos traen de nacimiento. Runedil, el mago que le abrió el camino a Artorias, era uno de los tuyos.",
-        StoryClassFamily.MagicGladiator => "Los gladiadores mágicos nacieron después: hijos de guerreros y de magos, herederos de dos pactos a la vez. Por eso no necesitas renovar ninguno: la guardia de Gaion y las torres de Etramu ya viven en ti.",
+        StoryClassFamily.MagicGladiator => "Los gladiadores mágicos fueron la élite del Imperio: la espada y la magia en la misma mano. El propio general Gaion era uno de ellos, y su guardia lo seguía a donde fuera. Tu linaje nunca rompió ese pacto: no tienes nada que renovar, solo que recordarlo.",
         StoryClassFamily.DarkLord => "Los señores oscuros descienden de los comandantes del Imperio, los que aprendieron a mandar ejércitos y bestias. Tu linaje nunca rompió su pacto: no tienes nada que renovar, solo que recordarlo.",
         _ => "Los luchadores vienen de los reinos hermanos del Imperio: guerreros de puño y espíritu que pelearon junto a la guardia de Gaion. Tu pacto es de sangre, no de palabra, y no necesita renovarse.",
     };

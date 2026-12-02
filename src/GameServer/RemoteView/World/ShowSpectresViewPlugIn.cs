@@ -192,7 +192,7 @@ public class ShowSpectresViewPlugIn : IShowSpectresPlugIn
     }
 
     /// <inheritdoc />
-    public async ValueTask ShowRivalAsync(RivalPlayer rival)
+    public async ValueTask ShowRivalAsync(IIdentifiable rival)
     {
         if (this._player.Connection is not { } connection)
         {

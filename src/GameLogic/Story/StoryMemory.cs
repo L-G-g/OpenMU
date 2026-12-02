@@ -343,6 +343,12 @@ public sealed record StoryMemory(
     public const short ShadowLookNumber = 36;
 
     /// <summary>
+    /// The number of the monster whose look Kundun has in the memories after the seal breaks (Kalima 4 on): Illusion of
+    /// Kundun 7, the boss of Kalima 7.
+    /// </summary>
+    public const short KundunLookNumber = 275;
+
+    /// <summary>
     /// The skill which the mages of the <see cref="Seal"/> cast at Mephis: Aqua Beam.
     /// </summary>
     public const short AquaBeamSkill = 12;
@@ -361,6 +367,11 @@ public sealed record StoryMemory(
     /// The animation of a character which stands, which ends a pose.
     /// </summary>
     public const byte StandAnimation = 0x7A;
+
+    /// <summary>
+    /// The equipment of the general Gaion, a magic gladiator: the Volcano set (gladiators wear no helm) and an Explosion Blade.
+    /// </summary>
+    public static readonly IReadOnlyList<(byte Group, short Number)> GaionEquipment = [(8, 32), (9, 32), (10, 32), (11, 32), (0, 23)];
 
     /// <summary>
     /// Gets the first memory: in the throne room of the castle of Devias, a thousand years ago, Emperor Muren Rexmillon and
@@ -622,7 +633,7 @@ public sealed record StoryMemory(
             new StoryMemoryActor("Secneum", "Secneum", SpectreKind.Mage, 0, [], new Point(30, 212), new Point(30, 212), IsVoice: true),
 
             // What wakes up where the stone was.
-            new StoryMemoryActor("Kundun", "Mephis", SpectreKind.Mage, 13, [(7, 3), (8, 3), (9, 3), (10, 3), (11, 3)], new Point(30, 212), new Point(27, 212), EntersAtLine: BrideBreak),
+            new StoryMemoryActor("Kundun", "Kundun", SpectreKind.Mage, 0, [], new Point(30, 212), new Point(27, 212), EntersAtLine: BrideBreak, NpcNumber: KundunLookNumber),
 
             // The drop of the titan, which rises from a pit and goes into her.
             new StoryMemoryActor("Gota", "Sombra", SpectreKind.Mage, 0, [], new Point(32, 209), new Point(28, 212), EntersAtLine: BrideDrop, NpcNumber: ShadowLookNumber),
@@ -684,15 +695,15 @@ public sealed record StoryMemory(
         new Point(27, 212),
         new StoryMemoryCamera(new Point(28, 212), 218, 0, 48.5f, 1500),
         [
-            new StoryMemoryActor("Kundun", "Mephis", SpectreKind.Mage, 13, [(7, 3), (8, 3), (9, 3), (10, 3), (11, 3)], new Point(30, 212), new Point(21, 212)),
+            new StoryMemoryActor("Kundun", "Kundun", SpectreKind.Mage, 0, [], new Point(30, 212), new Point(21, 212), NpcNumber: KundunLookNumber),
 
-            // Great Dragon set; he and his two guards come down from the stairs.
-            new StoryMemoryActor("Gaion", "General Gaion", SpectreKind.Warrior, 13, [(7, 21), (8, 21), (9, 21), (10, 21), (11, 21), (0, 14)], new Point(22, 212), new Point(30, 212)),
+            // A magic gladiator with the Volcano set and an Explosion Blade; he and his two guards come down from the stairs.
+            new StoryMemoryActor("Gaion", "General Gaion", SpectreKind.Gladiator, 13, GaionEquipment, new Point(22, 212), new Point(30, 212)),
             new StoryMemoryActor("Guardia1", "Guardia imperial", SpectreKind.Warrior, 9, [(7, 9), (8, 9), (9, 9), (10, 9), (11, 9), (0, 5)], new Point(22, 211), new Point(30, 212)),
             new StoryMemoryActor("Guardia2", "Guardia imperial", SpectreKind.Warrior, 9, [(7, 9), (8, 9), (9, 9), (10, 9), (11, 9), (0, 5)], new Point(22, 213), new Point(30, 212)),
 
-            // The boy, at the far end of the north walkway: Leather set, no weapon.
-            new StoryMemoryActor("Artorias", "Artorias", SpectreKind.Warrior, 0, [(7, 5), (8, 5), (9, 5), (10, 5), (11, 5)], new Point(30, 217), new Point(30, 212)),
+            // The boy, at the far end of the north walkway: a magic gladiator like his father, Leather set (gladiators wear no helm), no weapon.
+            new StoryMemoryActor("Artorias", "Artorias", SpectreKind.Gladiator, 0, [(8, 5), (9, 5), (10, 5), (11, 5)], new Point(30, 217), new Point(30, 212)),
 
             new StoryMemoryActor("Secneum", "Secneum", SpectreKind.Mage, 0, [], new Point(30, 212), new Point(30, 212), IsVoice: true),
         ],
@@ -755,7 +766,7 @@ public sealed record StoryMemory(
         new Point(27, 212),
         new StoryMemoryCamera(new Point(28, 212), 218, 0, 48.5f, 1500),
         [
-            new StoryMemoryActor("Kundun", "Mephis", SpectreKind.Mage, 13, [(7, 3), (8, 3), (9, 3), (10, 3), (11, 3)], new Point(30, 212), new Point(25, 212)),
+            new StoryMemoryActor("Kundun", "Kundun", SpectreKind.Mage, 0, [], new Point(30, 212), new Point(25, 212), NpcNumber: KundunLookNumber),
             new StoryMemoryActor("Etramu", "Etramu Renos", SpectreKind.Mage, 13, [(7, 30), (8, 30), (9, 30), (10, 30), (11, 30), (5, 13)], new Point(25, 212), new Point(30, 212)),
             new StoryMemoryActor("Muren", "Emperador Muren", SpectreKind.Lord, 13, [(7, 38), (8, 38), (9, 38), (10, 38), (11, 38)], new Point(24, 213), new Point(30, 212)),
 

@@ -8,6 +8,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using MUnique.OpenMU.DataModel.Configuration.Quests;
+using MUnique.OpenMU.DataModel.Entities;
 using MUnique.OpenMU.GameLogic.Attributes;
 using MUnique.OpenMU.GameLogic.MiniGames;
 using MUnique.OpenMU.GameLogic.PlayerActions.MiniGames;
@@ -17,6 +18,7 @@ using MUnique.OpenMU.GameLogic.Offline;
 using MUnique.OpenMU.GameLogic.PlugIns;
 using MUnique.OpenMU.GameLogic.SkillQuests;
 using MUnique.OpenMU.GameLogic.Spectres;
+using MUnique.OpenMU.Interfaces;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
@@ -62,9 +64,15 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
     private const short LorenciaNumber = 0;
 
     /// <summary>
-    /// The Dragon armor and a Lightning Sword: what a knight of the old Empire would wear.
+    /// The equipment of the stranger, a magic gladiator like his father Gaion, until the second duel: the Storm Crow set
+    /// (gladiators wear no helm) and a Lightning Sword.
     /// </summary>
-    private static readonly (byte Group, short Number)[] StrangerEquipment = [(7, 1), (8, 1), (9, 1), (10, 1), (11, 1), (0, 14)];
+    private static readonly (byte Group, short Number)[] StrangerEquipment = [(8, 15), (9, 15), (10, 15), (11, 15), (0, 14)];
+
+    /// <summary>
+    /// The equipment of Artorias from the second duel on (<see cref="StoryScript.SonOfGaion"/>): the Hurricane set and a Rune Blade.
+    /// </summary>
+    private static readonly (byte Group, short Number)[] ArtoriasEquipment = [(8, 23), (9, 23), (10, 23), (11, 23), (0, 31)];
 
     private static readonly TimeSpan TitleInterval = TimeSpan.FromSeconds(4);
 
@@ -500,8 +508,39 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             {
                 var name = GetActorName(actor, finishedStep, false);
                 await player.InvokeViewPlugInAsync<IShowSpectresPlugIn>(p => p.ShowTitleAsync(npc, name)).ConfigureAwait(false);
+                if (actor == StoryActor.Stranger && this.CurrentConfiguration.StrangerShownAsGladiator)
+                {
+                    // The client sees him as a character, which it doesn't let talk: cinematicas.dll sends /espectro hablar
+                    // for a click on him, like for a rival of the spectre hub.
+                    await player.InvokeViewPlugInAsync<IShowSpectresPlugIn>(p => p.ShowRivalAsync(npc)).ConfigureAwait(false);
+                }
             }
         }
+
+        await this.SendStrangerLetterIfNeededAsync(player, character).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Gets how the clients see an NPC of the story, if they see it as a character: the stranger, a magic gladiator.
+    /// </summary>
+    /// <param name="npc">The NPC.</param>
+    /// <param name="observer">The player who sees the NPC.</param>
+    /// <returns>The look and the name of the character; <c>null</c> if the NPC looks like its monster definition.</returns>
+    public (IAppearanceData Appearance, string Name)? GetPlayerLook(NonPlayerCharacter npc, Player observer)
+    {
+        var configuration = this.CurrentConfiguration;
+        if (!configuration.StrangerShownAsGladiator
+            || npc.Definition is not { } definition
+            || GetActor(definition) != StoryActor.Stranger)
+        {
+            return null;
+        }
+
+        var finishedStep = observer.SelectedCharacter is { } character ? StoryProgress.GetFinishedStep(character) : 0;
+        var look = finishedStep >= StoryScript.SonOfGaion - 1
+            ? StoryNpcLook.Create(observer.GameContext.Configuration, SpectreKind.Gladiator, (byte)Math.Clamp(configuration.ArtoriasDuelItemLevel, 0, 15), ArtoriasEquipment)
+            : StoryNpcLook.Create(observer.GameContext.Configuration, SpectreKind.Gladiator, (byte)Math.Clamp(configuration.StrangerItemLevel, 0, 15), StrangerEquipment);
+        return (look, GetActorName(StoryActor.Stranger, finishedStep, false));
     }
 
     /// <summary>
@@ -747,6 +786,76 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Sends the letter of the stranger to a player who can duel him now (step 2) and didn't get it yet: it tells where he waits.
+    /// </summary>
+    private async ValueTask SendStrangerLetterIfNeededAsync(Player player, Character character)
+    {
+        if (!this.CurrentConfiguration.StrangerSendsLetter
+            || StoryProgress.GetFlags(character).HasFlag(StoryFlags.StrangerLetterSent)
+            || this.GetNextStep(player) is not { Number: StoryScript.StrangerDuel } step
+            || this.GetMissingRequirement(player, step) is not null
+            || player.GameContext is not IGameServerContext gameServerContext)
+        {
+            return;
+        }
+
+        // The flag first: the letter is sent once, even if something fails below.
+        if (!StoryProgress.AddFlag(player, StoryFlags.StrangerLetterSent))
+        {
+            return;
+        }
+
+        var (x, y) = GetStrangerPosition(player.GameContext.Configuration) ?? (141, 208);
+        var message = StoryScript.GetStrangerLetter(character.Name, x, y);
+        try
+        {
+            LetterHeader letter;
+            using (var context = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration))
+            {
+                letter = context.CreateNew<LetterHeader>();
+                letter.LetterDate = DateTime.UtcNow;
+                letter.SenderName = StoryScript.StrangerName;
+                letter.ReceiverName = character.Name;
+                letter.Subject = StoryScript.StrangerLetterSubject;
+                var body = context.CreateNew<LetterBody>();
+                body.Header = letter;
+                body.Message = message;
+                body.SenderAppearance = context.CreateNew<AppearanceData>();
+                var look = StoryNpcLook.Create(player.GameContext.Configuration, SpectreKind.Gladiator, (byte)Math.Clamp(this.CurrentConfiguration.StrangerItemLevel, 0, 15), StrangerEquipment);
+                body.SenderAppearance.CharacterClass = look.CharacterClass;
+                look.EquippedItems.Select(i => i.MakePersistent(context, player.GameContext.Configuration)).ForEach(body.SenderAppearance.EquippedItems.Add);
+                if (!await context.CanSaveLetterAsync(letter).ConfigureAwait(false))
+                {
+                    player.Logger.LogWarning("Story: the letter of the stranger to {Character} couldn't be saved.", character.Name);
+                    return;
+                }
+
+                await context.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            await gameServerContext.FriendServer.ForwardLetterAsync(letter).ConfigureAwait(false);
+            await player.ShowBlueMessageAsync("Historia: recibiste una carta del Forastero. Abrila con la tecla F.").ConfigureAwait(false);
+            player.Logger.LogInformation("Story: the stranger sent his letter to {Character}.", character.Name);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogError(ex, "Story: error while sending the letter of the stranger to {Character}.", character.Name);
+        }
+    }
+
+    /// <summary>
+    /// Gets where the stranger stands in Lorencia.
+    /// </summary>
+    private static (byte X, byte Y)? GetStrangerPosition(GameConfiguration configuration)
+    {
+        var spawn = configuration.Maps
+            .Where(m => m.Number == LorenciaNumber)
+            .SelectMany(m => m.MonsterSpawns)
+            .FirstOrDefault(s => s.MonsterDefinition is { } definition && GetActor(definition) == StoryActor.Stranger);
+        return spawn is null ? null : (spawn.X1, spawn.Y1);
     }
 
     /// <summary>
@@ -1253,12 +1362,12 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
         {
             RivalName = name,
             RivalNameWithArticle = isArtorias ? name : "el " + name,
-            Kind = SpectreKind.Warrior,
+            Kind = SpectreKind.Gladiator,
             Level = isArtorias ? configuration.ArtoriasDuelLevel : configuration.StrangerLevel,
             Resets = isArtorias ? configuration.ArtoriasDuelResets : configuration.StrangerResets,
             SkillTier = Math.Clamp(isArtorias ? configuration.ArtoriasDuelSkillTier : configuration.StrangerSkillTier, 0, SpectreEvolution.EvolutionCount),
             ItemLevel = (byte)Math.Clamp(isArtorias ? configuration.ArtoriasDuelItemLevel : configuration.StrangerItemLevel, 0, 15),
-            Equipment = StrangerEquipment,
+            Equipment = isArtorias ? ArtoriasEquipment : StrangerEquipment,
             FinishedAsync = (owner, won) => this.OnDuelFinishedAsync(owner, step, won),
             ReturnAsync = owner => ReturnToStrangerAsync(owner, returnPosition),
         };

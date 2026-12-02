@@ -144,6 +144,11 @@ public enum StoryFlags
     DungeonFinished = 1,
 
     /// <summary>
+    /// The stranger sent the letter in which he tells where he waits (before the duel of step 2).
+    /// </summary>
+    StrangerLetterSent = 2,
+
+    /// <summary>
     /// The character accepted the mission of its next step (<see cref="StoryStepKind.Errand"/>).
     /// </summary>
     MissionAccepted = 4,

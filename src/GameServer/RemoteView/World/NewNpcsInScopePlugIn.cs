@@ -5,8 +5,10 @@
 namespace MUnique.OpenMU.GameServer.RemoteView.World;
 
 using System.Runtime.InteropServices;
+using MUnique.OpenMU.DataModel.Entities;
 using MUnique.OpenMU.GameLogic;
 using MUnique.OpenMU.GameLogic.NPC;
+using MUnique.OpenMU.GameLogic.Story;
 using MUnique.OpenMU.GameLogic.Views.World;
 using MUnique.OpenMU.Network;
 using MUnique.OpenMU.Network.Packets.ServerToClient;
@@ -42,6 +44,19 @@ public class NewNpcsInScopePlugIn : INewNpcsInScopePlugIn
         var summons = newObjects.OfType<ISummonable>().Where(m => m.SummonedBy is { }).ToList();
         var npcs = newObjects.Except(summons.OfType<NonPlayerCharacter>()).ToList();
 
+        if (StoryModeFeaturePlugIn.Get(this._player.GameContext) is { } story)
+        {
+            // NPCs of the story which the client sees as characters, e.g. the stranger of Lorencia.
+            foreach (var npc in npcs.ToList())
+            {
+                if (npc is not Monster && story.GetPlayerLook(npc, this._player) is var (appearance, name))
+                {
+                    npcs.Remove(npc);
+                    await this.SendNpcAsCharacterAsync(npc, appearance, name, isSpawned).ConfigureAwait(false);
+                }
+            }
+        }
+
         if (npcs.Any())
         {
             await connection.SendAsync(
@@ -54,6 +69,46 @@ public class NewNpcsInScopePlugIn : INewNpcsInScopePlugIn
         {
             await SummonedMonstersInScopeAsync(isSpawned, connection, summons).ConfigureAwait(false);
         }
+    }
+
+    private async ValueTask SendNpcAsCharacterAsync(NonPlayerCharacter npc, IAppearanceData appearance, string name, bool isSpawned)
+    {
+        var connection = this._player.Connection;
+        if (connection is null)
+        {
+            return;
+        }
+
+        int Write()
+        {
+            var appearanceSerializer = this._player.AppearanceSerializer;
+            var size = AddCharactersToScope.GetRequiredSize(1, AddCharactersToScope.CharacterData.GetRequiredSize(0));
+            var span = connection.Output.GetSpan(size)[..size];
+            var packet = new AddCharactersToScopeRef(span)
+            {
+                CharacterCount = 1,
+            };
+
+            var block = packet[0];
+            block.Id = npc.Id;
+            if (isSpawned)
+            {
+                block.Id |= 0x8000;
+            }
+
+            block.CurrentPositionX = npc.Position.X;
+            block.CurrentPositionY = npc.Position.Y;
+            appearanceSerializer.WriteAppearanceData(block.Appearance, appearance, true);
+            block.Name = name;
+            block.TargetPositionX = npc.Position.X;
+            block.TargetPositionY = npc.Position.Y;
+            block.Rotation = npc.Rotation.ToPacketByte();
+            block.HeroState = MUnique.OpenMU.GameServer.RemoteView.Character.CharacterStatusExtensions.Convert(HeroState.Normal);
+            block.EffectCount = 0;
+            return size;
+        }
+
+        await connection.SendAsync(Write).ConfigureAwait(false);
     }
 
     private static int WriteNpcsInScope(
