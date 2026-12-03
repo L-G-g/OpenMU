@@ -168,7 +168,7 @@ public class StoryConfiguration
     /// <summary>
     /// Gets or sets the skill tier of the stranger in the duel.
     /// </summary>
-    [Display(Name = "Stranger: skill tier", Description = "The stranger is a knight with the skills of a spectre rival of this evolution (0 to 8).")]
+    [Display(Name = "Stranger: skill tier", Description = "The stranger is a magic gladiator with the skills of a spectre rival of this evolution (0 to 8).")]
     public int StrangerSkillTier { get; set; } = 1;
 
     /// <summary>
@@ -176,6 +176,18 @@ public class StoryConfiguration
     /// </summary>
     [Display(Name = "Stranger: item level", Description = "The level of the armor and the sword of the stranger in the duel (0 to 15).")]
     public int StrangerItemLevel { get; set; } = 3;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the clients see the stranger of Lorencia as a magic gladiator.
+    /// </summary>
+    [Display(Name = "Stranger: shown as a magic gladiator", Description = "If enabled, the clients see the stranger of Lorencia (Artorias) as a character: a magic gladiator with the equipment of his next duel (Storm Crow set, and Hurricane set from the second duel on), at the item level of that duel. A click on him (cinematicas.dll) or on his mark starts his scene. If disabled, he has the look of the Doorkeeper Titus.")]
+    public bool StrangerShownAsGladiator { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the stranger sends a letter to the players who can duel him for the first time.
+    /// </summary>
+    [Display(Name = "Stranger: letter at step 2", Description = "If enabled, a player who can duel the stranger (step 2) gets a letter from him with the place where he waits in Lorencia. Each character gets it once.")]
+    public bool StrangerSendsLetter { get; set; } = true;
 
     /// <summary>
     /// Gets or sets the minimum resets of step 14, in which Artorias asks the player to bring his amulet to Rhea.
@@ -192,7 +204,7 @@ public class StoryConfiguration
     /// <summary>
     /// Gets or sets the minimum resets of step 16, in which Lumen confesses.
     /// </summary>
-    [Display(Name = "Step 16 (Lumen, the confession): minimum resets", Description = "The minimum resets for the mission in which Lumen tells who she is and asks for the feathers of the Dark Phoenix of Icarus.")]
+    [Display(Name = "Step 16 (Lumen, the confession): minimum resets", Description = "The minimum resets for the mission in which Lumen tells who she is and asks for the feathers of the Phoenix of Darkness of Icarus.")]
     public int ConfessionMinimumResets { get; set; } = 110;
 
     /// <summary>
@@ -238,13 +250,37 @@ public class StoryConfiguration
     public int LastPageMinimumResets { get; set; } = 300;
 
     /// <summary>
-    /// Gets or sets the multiplier for the health of the foes which the story summons (steps 19, 21 and 23).
+    /// Gets or sets the minimum resets of step 24, in which the seer of Kalima 7 shows the seventh memory.
+    /// </summary>
+    [Display(Name = "Step 24 (seer of Kalima 7, seventh memory): minimum resets", Description = "The minimum resets to watch the seventh memory (Runedil sends Artorias through the time) with the seer at the entrance of Kalima 7.")]
+    public int SeventhMemoryMinimumResets { get; set; } = 360;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 25, in which the player chooses between Artorias and Lemuria.
+    /// </summary>
+    [Display(Name = "Step 25 (the choice): minimum resets", Description = "The minimum resets for the choice between Artorias (in Lorencia) and Lumen (Lemuria, in the tavern). The choice is final for the character.")]
+    public int ChoiceMinimumResets { get; set; } = 360;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of the battles of steps 26 and 27 in the Lost Tower.
+    /// </summary>
+    [Display(Name = "Steps 26/27 (the battle of the seal / the bond): minimum resets", Description = "The minimum resets for the battle in the hall of the four pits of the Lost Tower, on the side of Artorias (Kundun and his guard) or of Lemuria (the four guardians of the pits).")]
+    public int FinalBattleMinimumResets { get; set; } = 360;
+
+    /// <summary>
+    /// Gets or sets the minimum resets of step 28, the epilogue with Lumen.
+    /// </summary>
+    [Display(Name = "Step 28 (epilogue): minimum resets", Description = "The minimum resets for the last talk with Lumen.")]
+    public int EpilogueMinimumResets { get; set; } = 360;
+
+    /// <summary>
+    /// Gets or sets the multiplier for the health of the foes which the story summons (steps 19, 21, 23, 26 and 27).
     /// </summary>
     [Display(Name = "Summoned foes: health multiplier", Description = "Multiplies the health of the commanders of Karutan, Balgass and Selupan which appear for a mission (on top of their own multipliers and the map difficulty scaler).")]
     public float SummonedFoesHealthMultiplier { get; set; } = 1;
 
     /// <summary>
-    /// Gets or sets the multiplier for the damage and defense of the foes which the story summons (steps 19, 21 and 23).
+    /// Gets or sets the multiplier for the damage and defense of the foes which the story summons (steps 19, 21, 23, 26 and 27).
     /// </summary>
     [Display(Name = "Summoned foes: damage and defense multiplier", Description = "Multiplies the damage and the defense of the commanders of Karutan, Balgass and Selupan which appear for a mission.")]
     public float SummonedFoesCombatMultiplier { get; set; } = 1;
@@ -306,6 +342,10 @@ public class StoryConfiguration
         StoryScript.WolfAltars => this.WolfAltarsMinimumResets,
         StoryScript.SixthMemory => this.SixthMemoryMinimumResets,
         StoryScript.LastPage => this.LastPageMinimumResets,
+        StoryScript.SeventhMemory => this.SeventhMemoryMinimumResets,
+        StoryScript.Choice => this.ChoiceMinimumResets,
+        StoryScript.SealBattle or StoryScript.TheBond => this.FinalBattleMinimumResets,
+        StoryScript.Epilogue => this.EpilogueMinimumResets,
         _ => 0,
     };
 

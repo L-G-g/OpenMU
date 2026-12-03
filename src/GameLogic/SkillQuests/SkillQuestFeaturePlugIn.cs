@@ -906,11 +906,18 @@ public class SkillQuestFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IAtt
     /// <summary>
     /// Gets the name of the map where an NPC stands; <c>null</c> for a wandering NPC.
     /// </summary>
+    /// <remarks>
+    /// Some NPCs stand on more than one map, for example Hanzo the Blacksmith and Lahap in Lorencia and in Crywolf: the
+    /// map with the lowest number is the town where the players meet them first.
+    /// </remarks>
     private static string? GetSpawnMapName(Player player, GameConfiguration configuration, MonsterDefinition npc)
     {
         var spawn = (configuration.Maps ?? Enumerable.Empty<GameMapDefinition>())
             .SelectMany(map => (map.MonsterSpawns ?? Enumerable.Empty<MonsterSpawnArea>()).Select(spawn => (Map: map, Spawn: spawn)))
-            .FirstOrDefault(s => s.Spawn.MonsterDefinition == npc);
+            .Where(s => s.Spawn.MonsterDefinition == npc)
+            .OrderBy(s => s.Spawn.SpawnTrigger == SpawnTrigger.Wandering)
+            .ThenBy(s => s.Map.Number)
+            .FirstOrDefault();
         if (spawn.Map is null || spawn.Spawn.SpawnTrigger == SpawnTrigger.Wandering)
         {
             return null;

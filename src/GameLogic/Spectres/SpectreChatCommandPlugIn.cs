@@ -82,6 +82,12 @@ public sealed class SpectreChatCommandPlugIn : IChatCommandPlugIn
                 {
                     await talkHub.TalkAsync(player, objectId).ConfigureAwait(false);
                 }
+                else if (Story.StoryModeFeaturePlugIn.Get(player.GameContext) is { } story
+                         && Story.StoryChatCommandPlugIn.FindActor(player, objectId) is { } storyNpc)
+                {
+                    // The stranger of Lorencia, whom the clients see as a character (cinematicas.dll sends the click on him).
+                    await story.TryShowSceneAsync(player, storyNpc, false).ConfigureAwait(false);
+                }
 
                 return;
             case "salir":

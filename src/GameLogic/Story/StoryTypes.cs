@@ -60,9 +60,39 @@ public enum StoryStepKind
     /// <summary>
     /// A mission: the actor tells the task (<see cref="StoryStep.Text"/>) and the player accepts it, does what the
     /// <see cref="StoryStep.Objective"/> asks, and comes back to the actor, who says <see cref="StoryStep.TurnInText"/>;
-    /// the button of its last page finishes the step.
+    /// the button of its last page finishes the step. With a <see cref="StoryStep.Memory"/>, the memory plays when the
+    /// objective is done (right after the battle of <see cref="StoryObjectiveKind.SummonedFoes"/>, or at the turn in), and
+    /// its last line finishes the step.
     /// </summary>
     Errand,
+
+    /// <summary>
+    /// The player chooses a side: <see cref="StoryStep.Actor"/> and <see cref="StoryStep.SecondActor"/> both tell why the
+    /// player should go with them (<see cref="StoryStep.Text"/>, <see cref="StoryStep.SecondText"/>), and the button of
+    /// the actor which the player picks finishes the step (see <see cref="StorySide"/>).
+    /// </summary>
+    Choice,
+}
+
+/// <summary>
+/// The side which a player chose in the step <see cref="StoryScript.Choice"/>.
+/// </summary>
+public enum StorySide
+{
+    /// <summary>
+    /// Not chosen yet.
+    /// </summary>
+    None,
+
+    /// <summary>
+    /// With Artorias: destroy Kundun.
+    /// </summary>
+    Artorias,
+
+    /// <summary>
+    /// With Lemuria (Lumen): bring Mephis back.
+    /// </summary>
+    Lemuria,
 }
 
 /// <summary>
@@ -98,7 +128,9 @@ public enum StoryObjectiveKind
 /// <param name="CombatMultiplier">The multiplier for the damage and the defense of the leader.</param>
 /// <param name="Escort">The number of the monster of the escort, or 0 for none.</param>
 /// <param name="EscortCount">How many monsters escort the leader.</param>
-public sealed record StoryFoe(short Leader, float HealthMultiplier = 1, float CombatMultiplier = 1, short Escort = 0, int EscortCount = 0);
+/// <param name="FallsAtHealth">If above 0, the leader falls (it counts as killed and leaves the battle) when its health goes down to this
+/// fraction of the maximum, e.g. 0.1 for Kundun, who can't be killed.</param>
+public sealed record StoryFoe(short Leader, float HealthMultiplier = 1, float CombatMultiplier = 1, short Escort = 0, int EscortCount = 0, float FallsAtHealth = 0);
 
 /// <summary>
 /// The objective of a mission (<see cref="StoryStepKind.Errand"/>): each kill or finished dungeon gives the player one
@@ -144,6 +176,11 @@ public enum StoryFlags
     DungeonFinished = 1,
 
     /// <summary>
+    /// The stranger sent the letter in which he tells where he waits (before the duel of step 2).
+    /// </summary>
+    StrangerLetterSent = 2,
+
+    /// <summary>
     /// The character accepted the mission of its next step (<see cref="StoryStepKind.Errand"/>).
     /// </summary>
     MissionAccepted = 4,
@@ -153,6 +190,16 @@ public enum StoryFlags
     /// 10 to 12 before the memory of the first seal, which was step 10 before). See <see cref="StoryProgress.GetFinishedStep"/>.
     /// </summary>
     SecondPartOrder = 8,
+
+    /// <summary>
+    /// The character went with Artorias in the step <see cref="StoryScript.Choice"/>.
+    /// </summary>
+    SideArtorias = 16,
+
+    /// <summary>
+    /// The character went with Lemuria in the step <see cref="StoryScript.Choice"/>.
+    /// </summary>
+    SideLemuria = 32,
 }
 
 /// <summary>
@@ -190,7 +237,8 @@ public enum StoryClassFamily
 /// <param name="HasClassChange">If set to <c>true</c>, the class has the first class change quest of Sebina.</param>
 /// <param name="Teacher">The NPC with the first skill quest of the class, e.g. "Hanzo".</param>
 /// <param name="TeacherPlace">The map of the <paramref name="Teacher"/>, e.g. "Lorencia".</param>
-public sealed record StoryTextContext(string PlayerName, StoryClassFamily Family, bool HasClassChange, string Teacher, string TeacherPlace);
+/// <param name="Side">The side which the player chose in the step <see cref="StoryScript.Choice"/>.</param>
+public sealed record StoryTextContext(string PlayerName, StoryClassFamily Family, bool HasClassChange, string Teacher, string TeacherPlace, StorySide Side = StorySide.None);
 
 /// <summary>
 /// A step of the story: a scene with an actor, which a player can play when it finished the previous steps and meets
@@ -216,6 +264,10 @@ public sealed record StoryTextContext(string PlayerName, StoryClassFamily Family
 /// <param name="DuelAfterTurnIn">If set to <c>true</c>, the button of <paramref name="TurnInText"/> starts a duel against the
 /// stranger (see <see cref="StoryConfiguration.ArtoriasDuelLevel"/>), and winning it leads to <paramref name="AfterDuelText"/>.</param>
 /// <param name="AfterDuelText">What the actor says after the duel of the mission; the button of its last page finishes the step.</param>
+/// <param name="SecondActor">The other actor of a step of the kind <see cref="StoryStepKind.Choice"/>.</param>
+/// <param name="SecondText">What the <paramref name="SecondActor"/> says in a step of the kind <see cref="StoryStepKind.Choice"/>.</param>
+/// <param name="SecondAcceptLabel">The text of the button with which the player goes with the <paramref name="SecondActor"/>.</param>
+/// <param name="Side">The side of the step: only the players of this side play it, the others skip it (<see cref="StorySide.None"/> for everyone).</param>
 public sealed record StoryStep(
     int Number,
     string Chapter,
@@ -234,7 +286,11 @@ public sealed record StoryStep(
     string? Place = null,
     StoryActor? TurnInActor = null,
     bool DuelAfterTurnIn = false,
-    Func<StoryTextContext, IReadOnlyList<string>>? AfterDuelText = null);
+    Func<StoryTextContext, IReadOnlyList<string>>? AfterDuelText = null,
+    StoryActor? SecondActor = null,
+    Func<StoryTextContext, IReadOnlyList<string>>? SecondText = null,
+    string? SecondAcceptLabel = null,
+    StorySide Side = StorySide.None);
 
 /// <summary>
 /// A button of a <see cref="StoryScene"/>.
@@ -267,6 +323,11 @@ public readonly record struct StoryButton(byte Id, string Label)
     /// The id of the button which accepts the mission of a <see cref="StoryStepKind.Errand"/> step.
     /// </summary>
     public const byte AcceptId = 4;
+
+    /// <summary>
+    /// The id of the button with which the player goes with the actor of the scene, in a step of the kind <see cref="StoryStepKind.Choice"/>.
+    /// </summary>
+    public const byte ChooseId = 5;
 }
 
 /// <summary>

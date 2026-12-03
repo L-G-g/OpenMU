@@ -605,6 +605,27 @@ public sealed class StorySceneContext : MiniGameContext
         {
             case StoryMemoryCueKind.Turn when cue.Target is { } target:
                 npc.Rotation = npc.Position.GetDirectionTo(target);
+                if (npc is Monster)
+                {
+                    // The client turns the object with the direction of the animation.
+                    await npc.ForEachWorldObserverAsync<IShowAnimationPlugIn>(p => p.ShowAnimationAsync(npc, StoryMemory.StandAnimation, null, npc.Rotation), false).ConfigureAwait(false);
+                }
+
+                break;
+            case StoryMemoryCueKind.Cast when npc is Monster:
+                // A monster (like Kundun) attacks with its own animation, towards the target; nobody gets hurt.
+                var castTarget = this.GetActorObject(cue.TargetActor);
+                if (castTarget is not null)
+                {
+                    npc.Rotation = npc.Position.GetDirectionTo(castTarget.Position);
+                }
+
+                await npc.ForEachWorldObserverAsync<IShowAnimationPlugIn>(p => p.ShowMonsterAttackAnimationAsync(npc, castTarget as IIdentifiable, npc.Rotation), false).ConfigureAwait(false);
+                if (cue.TargetActor >= 0 && this._heldAnimations.ContainsKey(cue.TargetActor))
+                {
+                    _ = Task.Run(() => this.RestoreHeldAnimationAsync(cue.TargetActor));
+                }
+
                 break;
             case StoryMemoryCueKind.Walk when cue.Target is { } target && npc is Monster monster:
                 await WalkMonsterAsync(monster, target).ConfigureAwait(false);

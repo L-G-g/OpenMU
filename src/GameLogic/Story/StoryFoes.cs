@@ -24,6 +24,11 @@ internal sealed class StoryFoes
     /// </summary>
     private const int SpreadRange = 4;
 
+    /// <summary>
+    /// The leaders appear at least this far from the entrance of the battle, where the players arrive.
+    /// </summary>
+    private const int LeaderMinimumDistance = 3;
+
     private const int EscortRange = 2;
 
     /// <summary>
@@ -34,6 +39,8 @@ internal sealed class StoryFoes
     private readonly ConcurrentDictionary<GameMap, FoeGroup> _groups = new();
 
     private readonly ConcurrentDictionary<Monster, FoeGroup> _groupOfMonster = new();
+
+    private readonly ConcurrentDictionary<Monster, float> _fallsAt = new();
 
     /// <summary>
     /// Gets the battle map of a summoned leader, if the monster is one.
@@ -56,6 +63,20 @@ internal sealed class StoryFoes
     }
 
     /// <summary>
+    /// Determines whether a leader falls now (see <see cref="StoryFoe.FallsAtHealth"/>): its health went down to the
+    /// fraction at which it falls. It's true only once for a leader.
+    /// </summary>
+    /// <param name="monster">The monster which got hit.</param>
+    /// <returns><c>true</c>, if the leader falls now.</returns>
+    public bool TryFall(Monster monster)
+    {
+        return this._fallsAt.TryGetValue(monster, out var fraction)
+               && monster.IsAlive
+               && monster.HealthRatio <= fraction
+               && this._fallsAt.TryRemove(monster, out _);
+    }
+
+    /// <summary>
     /// Handles the death of a monster: if it's a summoned one, it's no longer part of its group.
     /// </summary>
     /// <param name="monster">The monster.</param>
@@ -66,6 +87,8 @@ internal sealed class StoryFoes
             group.Leaders.TryRemove(monster, out _);
             group.Monsters.TryRemove(monster, out _);
         }
+
+        this._fallsAt.TryRemove(monster, out _);
     }
 
     /// <summary>
@@ -138,6 +161,7 @@ internal sealed class StoryFoes
         foreach (var monster in group.Monsters.Keys)
         {
             this._groupOfMonster.TryRemove(monster, out _);
+            this._fallsAt.TryRemove(monster, out _);
             if (monster.IsAlive && monster.CurrentMap is { } monsterMap)
             {
                 await monsterMap.RemoveAsync(monster).ConfigureAwait(false);
@@ -147,15 +171,20 @@ internal sealed class StoryFoes
         }
     }
 
-    private static Point? FindSpot(GameMap map, Point center, int range)
+    private static Point? FindSpot(GameMap map, Point center, int range, int minimumDistance = 0)
     {
         var terrain = map.Terrain;
-        for (var distance = 0; distance <= range + 4; distance++)
+        for (var distance = minimumDistance; distance <= range + 4; distance++)
         {
             for (var i = 0; i < 12; i++)
             {
                 var x = Math.Clamp(center.X + Rand.NextInt(-distance, distance + 1), 0, byte.MaxValue);
                 var y = Math.Clamp(center.Y + Rand.NextInt(-distance, distance + 1), 0, byte.MaxValue);
+                if (Math.Max(Math.Abs(x - center.X), Math.Abs(y - center.Y)) < minimumDistance)
+                {
+                    continue;
+                }
+
                 if (terrain.WalkMap[x, y] && !terrain.SafezoneMap[x, y])
                 {
                     return new Point((byte)x, (byte)y);
@@ -197,7 +226,7 @@ internal sealed class StoryFoes
         foreach (var foe in foes)
         {
             if (FindDefinition(gameContext, foe.Leader) is not { } leaderDefinition
-                || FindSpot(map, center, SpreadRange) is not { } leaderSpot)
+                || FindSpot(map, center, SpreadRange, LeaderMinimumDistance) is not { } leaderSpot)
             {
                 continue;
             }
@@ -209,6 +238,11 @@ internal sealed class StoryFoes
             }
 
             group.Leaders[leader] = true;
+            if (foe.FallsAtHealth > 0)
+            {
+                this._fallsAt[leader] = foe.FallsAtHealth;
+            }
+
             var health = foe.HealthMultiplier * configuration.SummonedFoesHealthMultiplier;
             var combat = foe.CombatMultiplier * configuration.SummonedFoesCombatMultiplier;
             Multiply(leader, Stats.MaximumHealth, health);

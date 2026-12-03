@@ -42,10 +42,11 @@ public interface IShowSpectresPlugIn : IViewPlugIn
 
     /// <summary>
     /// Shows that an object in the view of the player is a rival of its spectre hub, which the player can talk to by clicking on it.
+    /// The story mode also uses it for the stranger of Lorencia, whom the clients see as a character.
     /// </summary>
     /// <param name="rival">The rival.</param>
     /// <returns>The task.</returns>
-    ValueTask ShowRivalAsync(RivalPlayer rival);
+    ValueTask ShowRivalAsync(IIdentifiable rival);
 
     /// <summary>
     /// Shows what a rival of the spectre hub says to the player, in a scene in which the camera looks at the rival,
