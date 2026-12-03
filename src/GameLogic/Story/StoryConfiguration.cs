@@ -265,13 +265,13 @@ public class StoryConfiguration
     /// Gets or sets the minimum resets of the battles of steps 26 and 27 in the Lost Tower.
     /// </summary>
     [Display(Name = "Steps 26/27 (the battle of the seal / the bond): minimum resets", Description = "The minimum resets for the battle in the hall of the four pits of the Lost Tower, on the side of Artorias (Kundun and his guard) or of Lemuria (the four guardians of the pits).")]
-    public int FinalBattleMinimumResets { get; set; } = 370;
+    public int FinalBattleMinimumResets { get; set; } = 360;
 
     /// <summary>
     /// Gets or sets the minimum resets of step 28, the epilogue with Lumen.
     /// </summary>
     [Display(Name = "Step 28 (epilogue): minimum resets", Description = "The minimum resets for the last talk with Lumen.")]
-    public int EpilogueMinimumResets { get; set; } = 370;
+    public int EpilogueMinimumResets { get; set; } = 360;
 
     /// <summary>
     /// Gets or sets the multiplier for the health of the foes which the story summons (steps 19, 21, 23, 26 and 27).
