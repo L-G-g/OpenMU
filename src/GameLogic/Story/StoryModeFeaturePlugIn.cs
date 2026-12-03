@@ -221,7 +221,7 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             try
             {
                 this._foes.OnKilled(monster);
-                var name = monster.Definition.Designation.ValueInNeutralLanguage;
+                var name = monster.Definition.Number == StoryMemory.KundunLookNumber ? "Kundun" : monster.Definition.Designation.ValueInNeutralLanguage;
                 foreach (var player in battleMap.GetPlayers())
                 {
                     await player.ShowGoldenMessageAsync($"{name} cae de rodillas.").ConfigureAwait(false);

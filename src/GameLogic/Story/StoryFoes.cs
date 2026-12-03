@@ -24,6 +24,11 @@ internal sealed class StoryFoes
     /// </summary>
     private const int SpreadRange = 4;
 
+    /// <summary>
+    /// The leaders appear at least this far from the entrance of the battle, where the players arrive.
+    /// </summary>
+    private const int LeaderMinimumDistance = 3;
+
     private const int EscortRange = 2;
 
     /// <summary>
@@ -166,15 +171,20 @@ internal sealed class StoryFoes
         }
     }
 
-    private static Point? FindSpot(GameMap map, Point center, int range)
+    private static Point? FindSpot(GameMap map, Point center, int range, int minimumDistance = 0)
     {
         var terrain = map.Terrain;
-        for (var distance = 0; distance <= range + 4; distance++)
+        for (var distance = minimumDistance; distance <= range + 4; distance++)
         {
             for (var i = 0; i < 12; i++)
             {
                 var x = Math.Clamp(center.X + Rand.NextInt(-distance, distance + 1), 0, byte.MaxValue);
                 var y = Math.Clamp(center.Y + Rand.NextInt(-distance, distance + 1), 0, byte.MaxValue);
+                if (Math.Max(Math.Abs(x - center.X), Math.Abs(y - center.Y)) < minimumDistance)
+                {
+                    continue;
+                }
+
                 if (terrain.WalkMap[x, y] && !terrain.SafezoneMap[x, y])
                 {
                     return new Point((byte)x, (byte)y);
@@ -216,7 +226,7 @@ internal sealed class StoryFoes
         foreach (var foe in foes)
         {
             if (FindDefinition(gameContext, foe.Leader) is not { } leaderDefinition
-                || FindSpot(map, center, SpreadRange) is not { } leaderSpot)
+                || FindSpot(map, center, SpreadRange, LeaderMinimumDistance) is not { } leaderSpot)
             {
                 continue;
             }

@@ -783,10 +783,10 @@ public static class StoryScript
                 MapNumber: LostTowerNumber,
                 Foes:
                 [
-                    new(551, 3, 1.5f, StoryMemory.ShadowLookNumber, 3), // Bloody Golem with Shadows
-                    new(551, 3, 1.5f, StoryMemory.ShadowLookNumber, 3),
-                    new(551, 3, 1.5f, StoryMemory.ShadowLookNumber, 3),
-                    new(551, 3, 1.5f, StoryMemory.ShadowLookNumber, 3),
+                    new(551, 9, 1.5f, StoryMemory.ShadowLookNumber, 3), // Bloody Golem with Shadows
+                    new(551, 9, 1.5f, StoryMemory.ShadowLookNumber, 3),
+                    new(551, 9, 1.5f, StoryMemory.ShadowLookNumber, 3),
+                    new(551, 9, 1.5f, StoryMemory.ShadowLookNumber, 3),
                 ],
                 SpotX: SealHallX,
                 SpotY: SealHallY),
