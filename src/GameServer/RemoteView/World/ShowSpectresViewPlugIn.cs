@@ -57,6 +57,14 @@ public class ShowSpectresViewPlugIn : IShowSpectresPlugIn
     private const byte TitleSubCode = 0x03;
     private const byte DialogueSubCode = 0x04;
     private const byte RivalSubCode = 0x05;
+    private const byte BagSubCode = 0x06;
+    private const byte HelperSubCode = 0x07;
+    private const int BagHeaderLength = PanelHeaderLength + 6;
+    private const int BagItemLength = 1 + ItemDataLength;
+    private const int HelperHeaderLength = PanelHeaderLength + 2 + SpectreHelperOptions.DataLength;
+    private const int SkillNameLength = 24;
+    private const int HelperSkillLength = 2 + SkillNameLength;
+    private const int MaximumHelperSkills = 60;
     private const int MaximumDialogueLength = 1000;
     private const int MaximumTitleLength = 30;
     private const int MaximumStoryLength = 2000;
@@ -248,6 +256,80 @@ public class ShowSpectresViewPlugIn : IShowSpectresPlugIn
             {
                 bytes.CopyTo(span[offset..]);
                 offset += bytes.Length + 1;
+            }
+
+            return length;
+        }
+
+        await connection.SendAsync(Write).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ShowSpectreBagAsync(SpectreKind kind, int money, IReadOnlyList<Item> items)
+    {
+        if (this._player.Connection is not { } connection)
+        {
+            return;
+        }
+
+        var serializer = this._player.ItemSerializer;
+        var count = Math.Min(items.Count, byte.MaxValue);
+        var length = BagHeaderLength + (count * BagItemLength);
+
+        int Write()
+        {
+            var span = connection.Output.GetSpan(length)[..length];
+            span.Clear();
+            span[0] = 0xC2;
+            BinaryPrimitives.WriteUInt16BigEndian(span[1..], (ushort)length);
+            span[3] = Code;
+            span[4] = BagSubCode;
+            span[5] = (byte)kind;
+            BinaryPrimitives.WriteInt32LittleEndian(span[6..], money);
+            span[10] = (byte)count;
+            var itemData = new byte[Math.Max(serializer.NeededSpace, ItemDataLength)];
+            for (var i = 0; i < count; i++)
+            {
+                var itemSpan = span.Slice(BagHeaderLength + (i * BagItemLength), BagItemLength);
+                Array.Clear(itemData);
+                serializer.SerializeItem(itemData, items[i]);
+                itemSpan[0] = items[i].ItemSlot;
+                itemData.AsSpan(0, ItemDataLength).CopyTo(itemSpan[1..]);
+            }
+
+            return length;
+        }
+
+        await connection.SendAsync(Write).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ShowSpectreHelperAsync(SpectreKind kind, SpectreHelperOptions options, IReadOnlyList<SpectreSkillEntry> skills)
+    {
+        if (this._player.Connection is not { } connection)
+        {
+            return;
+        }
+
+        var count = Math.Min(skills.Count, MaximumHelperSkills);
+        var length = HelperHeaderLength + (count * HelperSkillLength);
+
+        int Write()
+        {
+            var span = connection.Output.GetSpan(length)[..length];
+            span.Clear();
+            span[0] = 0xC2;
+            BinaryPrimitives.WriteUInt16BigEndian(span[1..], (ushort)length);
+            span[3] = Code;
+            span[4] = HelperSubCode;
+            span[5] = (byte)kind;
+            options.Write(span.Slice(6, SpectreHelperOptions.DataLength));
+            span[6 + SpectreHelperOptions.DataLength] = (byte)count;
+            for (var i = 0; i < count; i++)
+            {
+                var skillSpan = span.Slice(HelperHeaderLength + (i * HelperSkillLength), HelperSkillLength);
+                BinaryPrimitives.WriteUInt16LittleEndian(skillSpan, skills[i].Id);
+                WriteText(skillSpan.Slice(2, SkillNameLength), skills[i].Name);
             }
 
             return length;

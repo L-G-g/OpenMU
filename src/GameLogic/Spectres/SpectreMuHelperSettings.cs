@@ -9,16 +9,18 @@ using MUnique.OpenMU.GameLogic.MuHelper;
 
 /// <summary>
 /// The MU Helper settings which drive the combat AI of a spectre.
-/// A spectre can't be hurt, so it never uses potions and never defends itself; it doesn't pick up
-/// items either, because the drops of its kills belong to its owner. It buffs and heals itself, its owner
+/// A spectre can't be hurt, so it never uses potions and never defends itself. It buffs and heals itself, its owner
 /// and the other spectres of its owner (see <see cref="SpectrePlayer.GetSupportTargets"/>), and doesn't
 /// accept any party request. The raven of a lord attacks the monsters around it.
+/// The skills and the loot come from the helper of the spectre which its owner configures (<see cref="SpectreHelperOptions"/>);
+/// rivals use the defaults: the strongest skill and no loot.
 /// </summary>
 internal sealed class SpectreMuHelperSettings : IMuHelperSettings
 {
     private readonly Player _player;
     private readonly int _huntingRange;
     private readonly int _darkRavenMode;
+    private readonly SpectreHelperOptions _options;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SpectreMuHelperSettings"/> class.
@@ -26,51 +28,53 @@ internal sealed class SpectreMuHelperSettings : IMuHelperSettings
     /// <param name="player">The spectre or rival which is driven by the settings.</param>
     /// <param name="huntingRange">The hunting range.</param>
     /// <param name="darkRavenMode">The mode of the dark raven, see <see cref="IMuHelperSettings.DarkRavenMode"/>.</param>
-    public SpectreMuHelperSettings(Player player, int huntingRange = SpectreIntelligence.HuntingRange, int darkRavenMode = 1)
+    /// <param name="options">The options of the helper of the spectre, or <c>null</c> for the defaults.</param>
+    public SpectreMuHelperSettings(Player player, int huntingRange = SpectreIntelligence.HuntingRange, int darkRavenMode = 1, SpectreHelperOptions? options = null)
     {
+        this._options = options ?? new SpectreHelperOptions();
         this._player = player;
         this._huntingRange = huntingRange;
         this._darkRavenMode = darkRavenMode;
     }
 
     /// <inheritdoc />
-    public int BasicSkillId => 0;
+    public int BasicSkillId => this._options.BasicSkillId;
 
     /// <inheritdoc />
-    public int ActivationSkill1Id => 0;
+    public int ActivationSkill1Id => this._options.Skill1.IsActive ? this._options.Skill1.SkillId : 0;
 
     /// <inheritdoc />
-    public int ActivationSkill2Id => 0;
+    public int ActivationSkill2Id => this._options.Skill2.IsActive ? this._options.Skill2.SkillId : 0;
 
     /// <inheritdoc />
-    public int DelayMinSkill1 => 0;
+    public int DelayMinSkill1 => this._options.Skill1.Delay;
 
     /// <inheritdoc />
-    public int DelayMinSkill2 => 0;
+    public int DelayMinSkill2 => this._options.Skill2.Delay;
 
     /// <inheritdoc />
-    public bool Skill1UseTimer => false;
+    public bool Skill1UseTimer => this._options.Skill1.Mode == SpectreHelperOptions.SkillMode.Timer;
 
     /// <inheritdoc />
-    public bool Skill1UseCondition => false;
+    public bool Skill1UseCondition => this._options.Skill1.Mode == SpectreHelperOptions.SkillMode.Condition;
 
     /// <inheritdoc />
-    public bool Skill1ConditionAttacking => false;
+    public bool Skill1ConditionAttacking => this._options.Skill1.OnlyAttackers;
 
     /// <inheritdoc />
-    public int Skill1SubCondition => 0;
+    public int Skill1SubCondition => this._options.Skill1.MinimumMonsters - 2;
 
     /// <inheritdoc />
-    public bool Skill2UseTimer => false;
+    public bool Skill2UseTimer => this._options.Skill2.Mode == SpectreHelperOptions.SkillMode.Timer;
 
     /// <inheritdoc />
-    public bool Skill2UseCondition => false;
+    public bool Skill2UseCondition => this._options.Skill2.Mode == SpectreHelperOptions.SkillMode.Condition;
 
     /// <inheritdoc />
-    public bool Skill2ConditionAttacking => false;
+    public bool Skill2ConditionAttacking => this._options.Skill2.OnlyAttackers;
 
     /// <inheritdoc />
-    public int Skill2SubCondition => 0;
+    public int Skill2SubCondition => this._options.Skill2.MinimumMonsters - 2;
 
     /// <inheritdoc />
     public bool UseCombo => this._player.Attributes?[Stats.IsSkillComboAvailable] > 0;
@@ -100,7 +104,7 @@ internal sealed class SpectreMuHelperSettings : IMuHelperSettings
     public bool BuffOnDuration => true;
 
     /// <inheritdoc />
-    public bool BuffDurationForParty => true;
+    public bool BuffDurationForParty => this._options.SupportParty;
 
     /// <inheritdoc />
     public int BuffCastIntervalSeconds => 60;
@@ -121,10 +125,10 @@ internal sealed class SpectreMuHelperSettings : IMuHelperSettings
     public int PotionThresholdPercent => 60;
 
     /// <inheritdoc />
-    public bool SupportParty => true;
+    public bool SupportParty => this._options.SupportParty;
 
     /// <inheritdoc />
-    public bool AutoHealParty => true;
+    public bool AutoHealParty => this._options.SupportParty;
 
     /// <inheritdoc />
     public int HealPartyThresholdPercent => 70;
@@ -139,22 +143,22 @@ internal sealed class SpectreMuHelperSettings : IMuHelperSettings
     public int ObtainRange => 6;
 
     /// <inheritdoc />
-    public bool PickAllItems => false;
+    public bool PickAllItems => this.Loots(SpectreHelperOptions.LootFlags.All);
 
     /// <inheritdoc />
-    public bool PickSelectItems => false;
+    public bool PickSelectItems => this._options.Loot != SpectreHelperOptions.LootFlags.None;
 
     /// <inheritdoc />
-    public bool PickJewel => false;
+    public bool PickJewel => this.Loots(SpectreHelperOptions.LootFlags.Jewels);
 
     /// <inheritdoc />
-    public bool PickZen => false;
+    public bool PickZen => this.Loots(SpectreHelperOptions.LootFlags.Zen);
 
     /// <inheritdoc />
-    public bool PickAncient => false;
+    public bool PickAncient => this.Loots(SpectreHelperOptions.LootFlags.Ancient);
 
     /// <inheritdoc />
-    public bool PickExcellent => false;
+    public bool PickExcellent => this.Loots(SpectreHelperOptions.LootFlags.Excellent);
 
     /// <inheritdoc />
     public bool PickExtraItems => false;
@@ -193,5 +197,7 @@ internal sealed class SpectreMuHelperSettings : IMuHelperSettings
     public bool OnlyHuntSafeMonsters => false;
 
     /// <inheritdoc />
-    public bool PickUpgradeItems => false;
+    public bool PickUpgradeItems => this.Loots(SpectreHelperOptions.LootFlags.Upgrades);
+
+    private bool Loots(SpectreHelperOptions.LootFlags flag) => (this._options.Loot & flag) != 0;
 }

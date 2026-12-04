@@ -1543,6 +1543,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     }
 
     /// <summary>
+    /// Removes the player from its current map until the next warp, see <see cref="PlayerMapTransitions.LeaveMapUntilWarpAsync"/>.
+    /// </summary>
+    /// <returns>The task.</returns>
+    internal ValueTask LeaveMapUntilWarpAsync() => this._mapTransitions.LeaveMapUntilWarpAsync();
+
+    /// <summary>
     /// Sets the current map without raising the enter/leave map events, when the player is
     /// removed from the game.
     /// </summary>

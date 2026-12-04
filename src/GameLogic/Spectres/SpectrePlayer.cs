@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.GameLogic.Spectres;
 
+using MUnique.OpenMU.DataModel.Configuration;
 using MUnique.OpenMU.GameLogic.Offline;
 
 /// <summary>
@@ -29,7 +30,7 @@ public sealed class SpectrePlayer : OfflinePlayer, IPlayerSurrogate, ISpectreCha
         this.Owner = owner;
         this.Kind = kind;
         this.Configuration = configuration;
-        this.MuHelperSettings = new SpectreMuHelperSettings(this);
+        this.MuHelperSettings = new SpectreMuHelperSettings(this, options: this.HelperOptions);
     }
 
     /// <summary>
@@ -44,6 +45,17 @@ public sealed class SpectrePlayer : OfflinePlayer, IPlayerSurrogate, ISpectreCha
 
     /// <inheritdoc />
     public override bool RespawnAndContinue => true;
+
+    /// <summary>
+    /// Gets the options of the helper of this spectre, which its owner chose: the skills it uses and what it loots.
+    /// </summary>
+    public SpectreHelperOptions HelperOptions { get; } = new();
+
+    /// <summary>
+    /// Gets a value indicating whether this spectre waits outside of any map, e.g. while its owner is in a safezone.
+    /// It's still summoned, so that its owner can change its equipment, its bag and its helper.
+    /// </summary>
+    public bool IsParked { get; private set; }
 
     /// <summary>
     /// Gets or sets the configuration of the spectres.
@@ -81,11 +93,54 @@ public sealed class SpectrePlayer : OfflinePlayer, IPlayerSurrogate, ISpectreCha
         }
     }
 
+    /// <summary>
+    /// Takes the spectre out of its map, until <see cref="UnparkAsync"/>. Has to run within the tick of the spectre.
+    /// </summary>
+    /// <returns>The task.</returns>
+    internal async ValueTask ParkAsync()
+    {
+        if (this.IsParked)
+        {
+            return;
+        }
+
+        this.IsParked = true;
+        await this.LeaveMapUntilWarpAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Brings a parked spectre back to its owner. Has to run within the tick of the spectre.
+    /// </summary>
+    /// <returns>The task.</returns>
+    internal async ValueTask UnparkAsync()
+    {
+        if (!this.IsParked || this.Owner.CurrentMap is not { } ownerMap)
+        {
+            return;
+        }
+
+        this.IsParked = false;
+        var position = this.Owner.Position;
+        await this.WarpToAsync(new ExitGate
+        {
+            Map = ownerMap.Definition,
+            X1 = (byte)Math.Max(position.X - 1, 0),
+            X2 = (byte)Math.Min(position.X + 1, byte.MaxValue),
+            Y1 = (byte)Math.Max(position.Y - 1, 0),
+            Y2 = (byte)Math.Min(position.Y + 1, byte.MaxValue),
+        }).ConfigureAwait(false);
+    }
+
     /// <inheritdoc />
     protected override void StartIntelligence()
     {
         // The base intelligence (OfflinePlayerMuHelper) is not started: it would hunt around a fixed origin,
         // pick up items and pay the offline leveling fee.
+        if (this.SelectedCharacter is { } character)
+        {
+            this.HelperOptions.Load(character);
+        }
+
         this._intelligence = new SpectreIntelligence(this);
         this._intelligence.Start();
     }

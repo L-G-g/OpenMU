@@ -221,7 +221,7 @@ internal static class SpectreEquipment
     /// Gets the slots into which a spectre equips an item: weapons into the main hand and shields into the
     /// other hand, like the bots; everything else into any of its slots (rings have two).
     /// </summary>
-    private static IReadOnlyList<byte> GetTargetSlots(ItemDefinition definition)
+    internal static IReadOnlyList<byte> GetTargetSlots(ItemDefinition definition)
     {
         var slots = definition.ItemSlot!.ItemSlots.Select(s => (byte)s).ToList();
         if (definition.Group <= LastWeaponGroup && !definition.IsAmmunition && slots.Contains(InventoryConstants.LeftHandSlot))
