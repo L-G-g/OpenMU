@@ -952,8 +952,17 @@ namespace
     // La descripcion de una skill (lista de skills 0x00813AB0) se dibuja despues, en una llamada diferida a 0x00814EF0
     // que registra el dibujo de la lista de skills (PUSH en 0x00813A84) y que se borra en 0x008122B0: lee la skill de
     // la lista del personaje por indice, asi que tambien necesita las skills del espectro.
+    // La ventana del MU Helper hace lo mismo con su propio dibujo diferido (0x007F4A10, PUSH en 0x007F7BD9), que es el
+    // que dibuja la descripcion de las skills de su lista.
     constexpr DWORD SkillInfoCallback = 0x00814EF0;
-    constexpr DWORD SkillInfoPushSites[2] = { 0x00813A84, 0x008122B0 };
+    constexpr DWORD HelperDeferredCallback = 0x007F4A10;
+    struct DeferredPush
+    {
+        DWORD site;
+        DWORD callback;
+    };
+    constexpr DeferredPush DeferredPushSites[3] = {
+        { 0x00813A84, SkillInfoCallback }, { 0x008122B0, SkillInfoCallback }, { 0x007F7BD9, HelperDeferredCallback } };
     constexpr DWORD HeroPointer = 0x07BC4F04;           // CHARACTER del personaje: +0x13 clase
     constexpr DWORD AttributesPointer = 0x08128AC8;     // atributos del personaje: +0x0B clase, +0x76 skills, +0x78 lista
     constexpr int HelperSendLength = 256;
@@ -1061,24 +1070,27 @@ namespace
     bool __fastcall HelperMouseHook(void* window, void*) { return CallHelperMethod(2, window); }
     bool __fastcall HelperKeyHook(void* window, void*) { return CallHelperMethod(3, window); }
 
-    void __cdecl SkillInfoHook(void* list)
+    void CallDeferred(DWORD callback, void* window)
     {
         if (g_helperKind < 0)
         {
-            reinterpret_cast<void(__cdecl*)(void*)>(SkillInfoCallback)(list);
+            reinterpret_cast<void(__cdecl*)(void*)>(callback)(window);
             return;
         }
 
         SwapIn();
         __try
         {
-            reinterpret_cast<void(__cdecl*)(void*)>(SkillInfoCallback)(list);
+            reinterpret_cast<void(__cdecl*)(void*)>(callback)(window);
         }
         __finally
         {
             SwapOut();
         }
     }
+
+    void __cdecl SkillInfoHook(void* list) { CallDeferred(SkillInfoCallback, list); }
+    void __cdecl HelperDeferredHook(void* window) { CallDeferred(HelperDeferredCallback, window); }
 
     // Pone una configuracion en el objeto del MU Helper, como al recibir C2 AE: marca de inicio 0 y los datos.
     void LoadHelper(DWORD helper, const BYTE* data, bool hasData)
@@ -1188,10 +1200,10 @@ namespace
             return false;
         }
 
-        for (DWORD site : SkillInfoPushSites)
+        for (const DeferredPush& push : DeferredPushSites)
         {
-            const BYTE* push = reinterpret_cast<const BYTE*>(site);
-            if (push[0] != 0x68 || *reinterpret_cast<const DWORD*>(push + 1) != SkillInfoCallback)
+            const BYTE* code = reinterpret_cast<const BYTE*>(push.site);
+            if (code[0] != 0x68 || *reinterpret_cast<const DWORD*>(code + 1) != push.callback)
             {
                 return false;
             }
@@ -1202,10 +1214,11 @@ namespace
             g_helperMethods[i] = reinterpret_cast<WindowMethod>(vtable[i]);
         }
 
-        const DWORD skillInfo = reinterpret_cast<DWORD>(&SkillInfoHook);
-        for (DWORD site : SkillInfoPushSites)
+        for (const DeferredPush& push : DeferredPushSites)
         {
-            if (!WriteCode(site + 1, &skillInfo, sizeof(skillInfo)))
+            const DWORD hook = push.callback == SkillInfoCallback ? reinterpret_cast<DWORD>(&SkillInfoHook)
+                                                                  : reinterpret_cast<DWORD>(&HelperDeferredHook);
+            if (!WriteCode(push.site + 1, &hook, sizeof(hook)))
             {
                 return false;
             }
