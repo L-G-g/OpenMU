@@ -371,9 +371,16 @@ namespace
         return { g_inventoryLeft, g_windowTop, FrameWidth, FrameHeight };
     }
 
+    // Con la ventana del MU Helper abierta para un espectro no se muestra su inventario: la lista de skills del
+    // MU Helper se abre en ese lugar.
+    bool InventoryShown()
+    {
+        return g_helperKind < 0;
+    }
+
     bool MouseOverPanel()
     {
-        return g_open && (Inside(InfoWindow(), MouseXf(), MouseYf()) || Inside(InventoryWindow(), MouseXf(), MouseYf()));
+        return g_open && (Inside(InfoWindow(), MouseXf(), MouseYf()) || (InventoryShown() && Inside(InventoryWindow(), MouseXf(), MouseYf())));
     }
 
     float StoryHeight()
@@ -507,7 +514,10 @@ namespace
     {
         g_controlCount = 0;
         BuildInfoControls(InfoWindow());
-        BuildInventoryControls(InventoryWindow());
+        if (InventoryShown())
+        {
+            BuildInventoryControls(InventoryWindow());
+        }
     }
 
     // Control bajo el mouse, o CtlNone.
@@ -555,7 +565,7 @@ namespace
     int HitBagItem()
     {
         const Spectre& spectre = g_spectres[g_tab];
-        if (!g_open || !spectre.summoned)
+        if (!g_open || !spectre.summoned || !InventoryShown())
         {
             return -1;
         }
@@ -942,6 +952,7 @@ namespace
     constexpr DWORD HeroPointer = 0x07BC4F04;           // CHARACTER del personaje: +0x13 clase
     constexpr DWORD AttributesPointer = 0x08128AC8;     // atributos del personaje: +0x0B clase, +0x76 skills, +0x78 lista
     constexpr int HelperSendLength = 256;
+    constexpr int AttributeSkillSlots = 150;            // la lista del MU Helper (0x007F8110) recorre las 150, no la cantidad
     constexpr BYTE SpectreHelperMarker = 0x10;          // + espectro
     // Paquete del juego (como 0x0095DA50): crear, cabecera, un byte, bytes, mandar, destruir.
     constexpr DWORD PacketCreateFunction = 0x00404B40, PacketHeaderFunction = 0x00404B90, PacketByteFunction = 0x004050D0;
@@ -959,7 +970,7 @@ namespace
         BYTE attributeClass;
         BYTE heroClass;
         BYTE skillCount;
-        WORD skills[MaxSkills];
+        WORD skills[AttributeSkillSlots];
     };
 
     HelperSwap g_swap = {};
@@ -991,14 +1002,15 @@ namespace
         }
 
         const Spectre& spectre = g_spectres[g_helperKind];
-        g_swap.count = spectre.skillCount;
+        g_swap.count = 0;
         g_swap.attributeClass = attributes[0x0B];
         g_swap.heroClass = hero[0x13];
         g_swap.skillCount = attributes[0x76];
-        memcpy(g_swap.skills, attributes + 0x78, g_swap.count * sizeof(WORD));
+        memcpy(g_swap.skills, attributes + 0x78, sizeof(g_swap.skills));
         attributes[0x0B] = spectre.clientClass;
         hero[0x13] = spectre.clientClass;
         attributes[0x76] = static_cast<BYTE>(spectre.skillCount);
+        memset(attributes + 0x78, 0, sizeof(g_swap.skills));
         memcpy(attributes + 0x78, spectre.skills, spectre.skillCount * sizeof(WORD));
     }
 
@@ -1019,7 +1031,7 @@ namespace
         attributes[0x0B] = g_swap.attributeClass;
         hero[0x13] = g_swap.heroClass;
         attributes[0x76] = g_swap.skillCount;
-        memcpy(attributes + 0x78, g_swap.skills, g_swap.count * sizeof(WORD));
+        memcpy(attributes + 0x78, g_swap.skills, sizeof(g_swap.skills));
     }
 
     // Llama a un metodo de la ventana del MU Helper con la clase y las skills del espectro.
@@ -1660,7 +1672,11 @@ namespace
         reinterpret_cast<void(__cdecl*)(bool)>(EnableAlphaBlendFunction)(true);
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
         DrawFrame(InfoWindow(), false);
-        DrawInventoryImages(InventoryWindow(), hover);
+        if (InventoryShown())
+        {
+            DrawInventoryImages(InventoryWindow(), hover);
+        }
+
         for (int i = 0; i < g_controlCount; i++)
         {
             DrawControlImages(g_controls[i], hover);
@@ -1674,7 +1690,7 @@ namespace
     void DrawItems()
     {
         const Spectre& spectre = g_spectres[g_tab];
-        if (!spectre.summoned)
+        if (!spectre.summoned || !InventoryShown())
         {
             return;
         }
@@ -1869,7 +1885,11 @@ namespace
         const DWORD savedText = *reinterpret_cast<DWORD*>(renderer + 0x10);
         const DWORD savedBackground = *reinterpret_cast<DWORD*>(renderer + 0x14);
         DrawInfoTexts(InfoWindow());
-        DrawInventoryTexts(InventoryWindow());
+        if (InventoryShown())
+        {
+            DrawInventoryTexts(InventoryWindow());
+        }
+
         g_ox = 0;
         g_oy = 0;
         for (int i = 0; i < g_controlCount; i++)
@@ -1928,6 +1948,12 @@ namespace
 
     void DrawHoveredTooltip(int hover)
     {
+        if (!InventoryShown())
+        {
+            ReleaseTooltipItem();
+            return;
+        }
+
         const Spectre& spectre = g_spectres[g_tab];
         const Rect window = InventoryWindow();
         if (hover >= CtlEquip && hover < CtlEquip + SlotCount && spectre.summoned && spectre.items[hover - CtlEquip].present)
