@@ -17,8 +17,8 @@ using MUnique.OpenMU.PlugIns;
 /// <c>/espectro quitar &lt;kind&gt; &lt;equipment slot&gt;</c> takes an item off, <c>/espectro dar &lt;kind&gt; &lt;inventory slot&gt;</c>
 /// equips an item or puts it into the bag if the spectre can't equip it, <c>/espectro guardar &lt;kind&gt; &lt;inventory slot&gt;</c> puts it into the bag,
 /// <c>/espectro sacar &lt;kind&gt; &lt;bag slot&gt;|todo</c> takes items out of the bag, <c>/espectro usar &lt;kind&gt; &lt;bag slot&gt;</c> lets the spectre
-/// equip an item of its bag, <c>/espectro zen &lt;kind&gt;</c> takes its zen, <c>/espectro h &lt;kind&gt; &lt;hex&gt;</c> sets its helper
-/// (see <see cref="SpectreHelperOptions"/>), <c>/espectro panel</c>
+/// equip an item of its bag, <c>/espectro zen &lt;kind&gt;</c> takes its zen (its helper is saved with the MU Helper window of
+/// the client, see <see cref="SpectreHelperConfiguration"/>), <c>/espectro panel</c>
 /// sends the state of the spectres to the spectre window of the client, <c>/espectro refugio</c> enters the spectre hub
 /// after talking to its guardian (see <see cref="SpectreHub"/>; game masters don't need to), <c>/espectro hablar &lt;object id&gt;</c>
 /// talks to a rival there (cinematicas.dll sends it when the player clicks on the rival), <c>/espectro duelo [&lt;object id&gt;]</c>
@@ -86,9 +86,6 @@ public sealed class SpectreChatCommandPlugIn : IChatCommandPlugIn
             case "zen" when arguments.Count == 2 && TryParseKind(arguments[1], out var kind):
                 await feature.TakeMoneyAsync(player, kind).ConfigureAwait(false);
                 return;
-            case "h" or "helper" when arguments.Count == 3 && TryParseKind(arguments[1], out var kind) && TryParseHelper(arguments[2], out var data):
-                await feature.SetHelperAsync(player, kind, data).ConfigureAwait(false);
-                return;
             case "refugio":
                 await EnterHubAsync(player).ConfigureAwait(false);
                 return;
@@ -155,23 +152,4 @@ public sealed class SpectreChatCommandPlugIn : IChatCommandPlugIn
     }
 
     private static bool TryParseKind(string text, out SpectreKind kind) => SpectreClasses.TryParse(text, out kind);
-
-    private static bool TryParseHelper(string text, out byte[] data)
-    {
-        data = [];
-        if (text.Length != SpectreHelperOptions.DataLength * 2)
-        {
-            return false;
-        }
-
-        try
-        {
-            data = Convert.FromHexString(text);
-            return true;
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
-    }
 }

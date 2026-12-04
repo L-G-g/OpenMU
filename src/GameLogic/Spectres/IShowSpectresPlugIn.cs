@@ -69,18 +69,13 @@ public interface IShowSpectresPlugIn : IViewPlugIn
     ValueTask ShowSpectreBagAsync(SpectreKind kind, int money, IReadOnlyList<Item> items);
 
     /// <summary>
-    /// Shows the helper of a spectre of the player: the chosen options and the skills which the spectre can use.
+    /// Sends the MU Helper configuration of a spectre of the player, its client class and the skills it knows, so that
+    /// the client can open its MU Helper window for the spectre.
     /// </summary>
     /// <param name="kind">The kind of the spectre.</param>
-    /// <param name="options">The options.</param>
-    /// <param name="skills">The attack skills which the spectre knows.</param>
+    /// <param name="clientClass">The class of the spectre, as the client encodes it.</param>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="skills">The numbers of the skills which the spectre knows.</param>
     /// <returns>The task.</returns>
-    ValueTask ShowSpectreHelperAsync(SpectreKind kind, SpectreHelperOptions options, IReadOnlyList<SpectreSkillEntry> skills);
+    ValueTask ShowSpectreHelperAsync(SpectreKind kind, byte clientClass, SpectreHelperConfiguration configuration, IReadOnlyList<ushort> skills);
 }
-
-/// <summary>
-/// A skill which a spectre knows, as the helper window of the client shows it.
-/// </summary>
-/// <param name="Id">The number of the skill.</param>
-/// <param name="Name">The name of the skill.</param>
-public sealed record SpectreSkillEntry(ushort Id, string Name);

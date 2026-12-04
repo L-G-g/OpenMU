@@ -679,9 +679,10 @@ al espectro de la pestaña elegida. Los espectros se ven transparentes. `camera3
 la misma carpeta, después de `loot.dll` (`src/loadespectros.cpp`).
 
 Desde la versión 4 la ventana son dos ventanas con el marco del juego. A la izquierda, los datos del
-espectro (pestañas, invocar o retirar, reset, estadísticas, porcentajes) o su helper (botón Helper): skill
-principal o automática, dos skills extra por tiempo o por condición (cantidad de monstruos, solo los que lo
-atacan) y qué lootea (todo, joyas, zen, excelentes, ancient, mejoras de equipo). A la derecha, su inventario
+espectro (pestañas, invocar o retirar, reset, estadísticas, porcentajes y el botón Helper). El botón Helper
+abre la ventana del MU Helper del juego (la de la Z) con la configuración del espectro: mientras trabaja, el
+personaje tiene la clase y las skills del espectro, al guardar va al espectro (`C2 AE` con la marca de inicio
+`0x10 + espectro`) y al cerrarla vuelve la configuración propia. A la derecha, su inventario
 con el mismo diseño que el del personaje (siluetas del equipo, bolsa de 8x8 y zen):
 
 - Click izquierdo en un item equipado o de la bolsa: pasa al inventario propio.
@@ -708,11 +709,11 @@ El servidor (vista "Show Spectres View (espectros.dll)", `ShowSpectresViewPlugIn
 - `C2 [largo] FD 00` y una entrada por espectro: invocado, nombre, nivel, resets, puntos, estadísticas,
   porcentajes y los 12 items (tipo, los 12 bytes del item y su descripción).
 - `C2 [largo] FD 06 [clase][zen int32][cantidad]` y por item `[casilla][12 bytes]`: la bolsa.
-- `C2 [largo] FD 07 [clase][17 bytes de opciones][cantidad]` y por skill `[id u16][nombre 24 bytes]`: el helper.
+- `C2 [largo] FD 07 [clase][clase del cliente][257 bytes de configuración del MU Helper][cantidad]` y por skill `[id u16]`: el helper.
 
 La ventana contesta con `/espectro <g|m|e>`, `/espectro reset`, `/espectro quitar <clase> <casillero>`,
 `/espectro puntos ...`, `/espectro dar <clase> <lugar del inventario>`, `/espectro sacar <clase> <casilla>|todo`,
-`/espectro usar <clase> <casilla>`, `/espectro zen <clase>`, `/espectro h <clase> <34 hex>` y
+`/espectro usar <clase> <casilla>`, `/espectro zen <clase>` y
 `/espectro panel` (al abrirla).
 
 `src/espectros/espectros.cpp`:
@@ -723,6 +724,9 @@ La ventana contesta con `/espectro <g|m|e>`, `/espectro reset`, `/espectro quita
 | `0x00860910` | "Mouse sobre la interfaz" | Salto a la DLL: 1 con el mouse sobre la ventana; si no, salta a lo que había (`loot.dll`) o hace lo mismo que la original |
 | `0x00E8C578` | Ventana principal del juego | Shift+S (estados de la tabla de teclas que `camera3d.dll` le pasa en cada paso, después de `0x00791020`) abre o cierra la ventana y Esc la cierra, solo si `GetFocus()` es la ventana principal (no escribiendo en el chat). La tecla se borra de la tabla mientras siga apretada: S sola con el inventario abierto abre la tienda personal |
 | `0x005CF310` | Dibujo 3D de un item (`x, y, ancho, alto, tipo, nivel, exc, ancient, agarrado`), el del item agarrado | Dibuja los items equipados, con la preparación de `0x004D5C60` (vista `0x006363D0`, perspectiva `0x006358A0`, giro de la cámara `0x00635830`) |
+| `0x00E8CB7C`, `0x0095D680`, `0x00960A90`, `0x00960320` | Objeto del MU Helper, opciones por defecto, cargar y escribir la configuración (256 bytes) | Guardar la propia, poner la del espectro y volver a la propia |
+| `0x00D45C20` (entradas 0-3), `0x0085EB00` | Tabla virtual de la ventana del MU Helper (dibujo, paso, mouse, teclado) y mostrar ventana | Mientras trabaja: clase (`CHARACTER +0x13`, atributos `+0x0B`) y skills (atributos `+0x76`, `+0x78`) del espectro |
+| `0x007FA86F` | `CALL 0x0095DA50` (guardar y mandar `C2 AE`) de la ventana | Con un espectro: el mismo paquete con la marca `0x10 + espectro` |
 | OBJECT `+0x98` | Alfa del objeto (CHARACTER `+0x308`) | Al empezar cada cuadro (`camera3d.dll`) se baja al de `Alpha` para los espectros; después de la interfaz vuelve al que tenía |
 
 `camera3d.dll` le avisa al empezar cada cuadro, le pasa el teclado en cada paso de lógica y le pregunta antes de equipar un item con click derecho

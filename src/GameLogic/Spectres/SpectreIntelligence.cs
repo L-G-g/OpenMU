@@ -58,7 +58,7 @@ internal sealed class SpectreIntelligence : AsyncDisposable
     private ItemPickupHandler _pickupHandler;
 
     /// <summary>
-    /// The <see cref="SpectreHelperOptions.ChangeCount"/> for which the handlers were created.
+    /// The <see cref="SpectreHelperConfiguration.ChangeCount"/> for which the handlers were created.
     /// </summary>
     private int _optionsChangeCount;
 
@@ -173,7 +173,7 @@ internal sealed class SpectreIntelligence : AsyncDisposable
     {
         var spectre = this._spectre;
         var settings = spectre.MuHelperSettings;
-        this._optionsChangeCount = spectre.HelperOptions.ChangeCount;
+        this._optionsChangeCount = spectre.HelperConfiguration.ChangeCount;
         return (
             new BuffHandler(spectre, settings),
             new HealingHandler(spectre, settings),
@@ -201,7 +201,7 @@ internal sealed class SpectreIntelligence : AsyncDisposable
             return;
         }
 
-        if (spectre.HelperOptions.ChangeCount != this._optionsChangeCount)
+        if (spectre.HelperConfiguration.ChangeCount != this._optionsChangeCount)
         {
             // The skill slots of the combat handler are fixed when it's created.
             (this._buffHandler, this._healingHandler, this._combatHandler, this._pickupHandler) = this.CreateHandlers();

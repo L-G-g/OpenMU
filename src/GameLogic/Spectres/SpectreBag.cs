@@ -8,7 +8,7 @@ using MUnique.OpenMU.GameLogic.Views.Inventory;
 
 /// <summary>
 /// The bag of a spectre: the 8x8 slots of its inventory, behind its equipment. The spectre puts its loot there
-/// (see <see cref="SpectreHelperOptions"/>), and its owner moves items between the bag and the owner's inventory,
+/// (see <see cref="SpectreHelperConfiguration"/>), and its owner moves items between the bag and the owner's inventory,
 /// and lets the spectre equip items of its bag.
 /// </summary>
 /// <remarks>

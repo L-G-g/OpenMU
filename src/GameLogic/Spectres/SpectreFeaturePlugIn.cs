@@ -28,7 +28,7 @@ using MUnique.OpenMU.PlugIns;
 /// evolutions which the owner unlocked (see <see cref="SpectreEvolution"/>).
 /// Inside mini games and duels, the spectres of a player disappear until the player leaves them. Inside safezones, they wait
 /// outside of the map (see <see cref="SpectrePlayer.IsParked"/>), so that the player can still change their equipment, bag and helper.
-/// A spectre loots by its helper (see <see cref="SpectreHelperOptions"/>) into its bag (see <see cref="SpectreBag"/>).
+/// A spectre hunts and loots by its MU Helper configuration (see <see cref="SpectreHelperConfiguration"/>) into its bag (see <see cref="SpectreBag"/>).
 /// The kills of a spectre count as kills of the owner; the spectres of a player share the experience which the
 /// player gets for a kill, and spend their level up points by the percentages which the player chose.
 /// </summary>
@@ -46,6 +46,11 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
     internal const string LoginPrefix = "sp";
 
     private const byte StatPercentagesMarker = (byte)'S';
+
+    /// <summary>
+    /// The maximum number of skills which are sent for the MU Helper window of the client.
+    /// </summary>
+    private const int MaximumHelperSkills = 60;
 
     private static readonly ConcurrentDictionary<Player, OwnerState> Owners = new();
 
@@ -356,9 +361,9 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
     /// <returns>The task.</returns>
     internal static async ValueTask SendHelperAsync(SpectrePlayer spectre)
     {
-        var skills = GetAttackSkills(spectre);
-        spectre.HelperOptions.RemoveUnknownSkills(id => skills.Any(s => s.Id == id));
-        await spectre.Owner.InvokeViewPlugInAsync<IShowSpectresPlugIn>(p => p.ShowSpectreHelperAsync(spectre.Kind, spectre.HelperOptions, skills)).ConfigureAwait(false);
+        var skills = GetSkills(spectre);
+        var clientClass = GetClientClass(spectre.SelectedCharacter?.CharacterClass?.Number ?? SpectreClasses.GetClassNumber(spectre.Kind));
+        await spectre.Owner.InvokeViewPlugInAsync<IShowSpectresPlugIn>(p => p.ShowSpectreHelperAsync(spectre.Kind, clientClass, spectre.HelperConfiguration, skills)).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -661,11 +666,12 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
         => ChangeAsync(owner, kind, SpectreBag.TakeMoneyAsync);
 
     /// <summary>
-    /// Sets the options of the helper of a summoned spectre of a player.
+    /// Saves the MU Helper configuration of a summoned spectre of a player, which the MU Helper window of the client sent
+    /// with the usual save request (see <see cref="SpectreHelperConfiguration"/>).
     /// </summary>
     /// <param name="owner">The owner.</param>
     /// <param name="kind">The kind of the spectre.</param>
-    /// <param name="data">The options, as the helper window of the client sends them.</param>
+    /// <param name="data">The configuration.</param>
     /// <returns>The task.</returns>
     internal ValueTask SetHelperAsync(Player owner, SpectreKind kind, byte[] data)
         => ChangeAsync(owner, kind, async spectre =>
@@ -675,10 +681,8 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
                 return null;
             }
 
-            var skills = GetAttackSkills(spectre);
-            spectre.HelperOptions.Read(data);
-            spectre.HelperOptions.RemoveUnknownSkills(id => skills.Any(s => s.Id == id));
-            spectre.HelperOptions.Save(character);
+            spectre.HelperConfiguration.Set(data);
+            spectre.HelperConfiguration.Save(character);
             await spectre.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
             await SendHelperAsync(spectre).ConfigureAwait(false);
             return $"Guardaste el helper de tu espectro {GetKindName(kind)}.";
@@ -781,14 +785,21 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
         });
     }
 
-    private static IReadOnlyList<SpectreSkillEntry> GetAttackSkills(SpectrePlayer spectre)
+    private static IReadOnlyList<ushort> GetSkills(SpectrePlayer spectre)
         => spectre.SkillList?.Skills
-               .Where(entry => entry.Skill is { } skill && BotProgression.IsAttackSkill(skill) && skill.Range > 0)
-               .Select(entry => new SpectreSkillEntry((ushort)entry.Skill!.Number, entry.Skill.Name.ValueInNeutralLanguage ?? entry.Skill.Number.ToString()))
-               .DistinctBy(entry => entry.Id)
-               .OrderBy(entry => entry.Id)
+               .Where(entry => entry.Skill is not null)
+               .Select(entry => (ushort)entry.Skill!.Number)
+               .Distinct()
+               .Take(MaximumHelperSkills)
                .ToList()
            ?? [];
+
+    /// <summary>
+    /// Gets the class as the client encodes it (like <c>ChangeServerClassTypeToClientClassType</c> of the client):
+    /// the base class in the bits 0-2, the second class in bit 3 and the third class in bit 4.
+    /// </summary>
+    private static byte GetClientClass(byte classNumber)
+        => (byte)((classNumber >> 2) | (((classNumber >> 1) & 1) << 3) | ((classNumber & 1) << 4));
 
     private static void Park(OwnerState state)
     {

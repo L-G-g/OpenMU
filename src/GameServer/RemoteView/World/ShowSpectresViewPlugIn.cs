@@ -42,6 +42,11 @@ using MUnique.OpenMU.PlugIns;
 ///         Duelo (sends <c>/espectro duelo [object id]</c>) and Volver mas tarde.</item>
 ///   <item><c>C1 06 FD 05 [object id, 2 bytes big endian]</c>: the object is a rival of the spectre hub of the player; a click on it
 ///         sends <c>/espectro hablar [object id]</c>. It's repeated every few seconds while the rival is in view.</item>
+///   <item><c>C2 [length, 2 bytes big endian] FD 06 [kind] [zen, int32 LE] [count]</c> and per item <c>[slot] [12 bytes item data]</c>:
+///         the bag of a spectre.</item>
+///   <item><c>C2 [length, 2 bytes big endian] FD 07 [kind] [client class] [257 bytes MU Helper configuration] [count]</c> and per skill
+///         <c>[skill number, uint16 LE]</c>: espectros.dll opens the MU Helper window of the client with it, showing the class and the
+///         skills of the spectre; the window saves it with the usual request <c>C2 AE</c> with the data start marker 0x10 + kind.</item>
 /// </list>
 /// The window answers with the chat command /espectro.
 /// </remarks>
@@ -61,9 +66,8 @@ public class ShowSpectresViewPlugIn : IShowSpectresPlugIn
     private const byte HelperSubCode = 0x07;
     private const int BagHeaderLength = PanelHeaderLength + 6;
     private const int BagItemLength = 1 + ItemDataLength;
-    private const int HelperHeaderLength = PanelHeaderLength + 2 + SpectreHelperOptions.DataLength;
-    private const int SkillNameLength = 24;
-    private const int HelperSkillLength = 2 + SkillNameLength;
+    private const int HelperHeaderLength = PanelHeaderLength + 3 + SpectreHelperConfiguration.DataLength;
+    private const int HelperSkillLength = 2;
     private const int MaximumHelperSkills = 60;
     private const int MaximumDialogueLength = 1000;
     private const int MaximumTitleLength = 30;
@@ -304,7 +308,7 @@ public class ShowSpectresViewPlugIn : IShowSpectresPlugIn
     }
 
     /// <inheritdoc />
-    public async ValueTask ShowSpectreHelperAsync(SpectreKind kind, SpectreHelperOptions options, IReadOnlyList<SpectreSkillEntry> skills)
+    public async ValueTask ShowSpectreHelperAsync(SpectreKind kind, byte clientClass, SpectreHelperConfiguration configuration, IReadOnlyList<ushort> skills)
     {
         if (this._player.Connection is not { } connection)
         {
@@ -323,13 +327,12 @@ public class ShowSpectresViewPlugIn : IShowSpectresPlugIn
             span[3] = Code;
             span[4] = HelperSubCode;
             span[5] = (byte)kind;
-            options.Write(span.Slice(6, SpectreHelperOptions.DataLength));
-            span[6 + SpectreHelperOptions.DataLength] = (byte)count;
+            span[6] = clientClass;
+            configuration.Write(span.Slice(7, SpectreHelperConfiguration.DataLength));
+            span[HelperHeaderLength - 1] = (byte)count;
             for (var i = 0; i < count; i++)
             {
-                var skillSpan = span.Slice(HelperHeaderLength + (i * HelperSkillLength), HelperSkillLength);
-                BinaryPrimitives.WriteUInt16LittleEndian(skillSpan, skills[i].Id);
-                WriteText(skillSpan.Slice(2, SkillNameLength), skills[i].Name);
+                BinaryPrimitives.WriteUInt16LittleEndian(span[(HelperHeaderLength + (i * HelperSkillLength))..], skills[i]);
             }
 
             return length;

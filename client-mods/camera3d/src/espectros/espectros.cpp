@@ -14,12 +14,13 @@
 //     espectros. Se muestra en una ventana con Entrar (manda /espectro refugio) y Cerrar.
 //   - C2 [largo] FD 06 [clase][zen, int32 LE][cantidad] y por item [casilla 0-63][12 bytes del item]: la bolsa del
 //     espectro (lo que lootea).
-//   - C2 [largo] FD 07 [clase][17 bytes de opciones][cantidad] y por skill [id u16 LE][nombre, 24 bytes]: el helper
-//     del espectro (skill principal, dos skills extra por tiempo o condicion, que lootear) y las skills que conoce.
+//   - C2 [largo] FD 07 [espectro][clase del cliente][257 bytes: configuracion del MU Helper][cantidad] y por skill
+//     [id u16 LE]: el helper del espectro y las skills que conoce. El boton Helper abre con eso la ventana del MU Helper
+//     del juego (la de la Z), con todas sus opciones; al guardar va al espectro (C2 AE con marca 0x10 + espectro).
 // La ventana contesta con el comando de chat /espectro, que el servidor ya entiende.
 //
 // La ventana (Shift+S) son dos ventanas con el marco del juego: a la izquierda los datos del espectro (pestanas por
-// clase, invocar o retirar, resetear, estadisticas y porcentajes) o su helper (boton Helper); a la derecha su
+// clase, invocar o retirar, resetear, estadisticas y porcentajes, boton Helper); a la derecha su
 // inventario con el mismo diseno que el del personaje (siluetas del equipo, bolsa de 8x8 y zen). Click izquierdo en
 // un item equipado o de la bolsa lo pasa al inventario propio; click derecho en uno de la bolsa se lo equipa; click en
 // el zen lo pasa al personaje. Con la ventana abierta, un click derecho sobre un item del inventario propio se lo da
@@ -107,10 +108,8 @@ namespace
     constexpr int BagHeaderLength = 11;                 // C2, largo (2), FD, 06, clase, zen (4), cantidad
     constexpr int BagItemLength = 1 + 12;               // lugar y los datos del item
     constexpr int BagCells = 64;
-    constexpr int HelperDataLength = 17;
-    constexpr int HelperHeaderLength = 6 + HelperDataLength + 1; // C2, largo (2), FD, 07, clase, datos, cantidad
-    constexpr int SkillNameLength = 24;
-    constexpr int HelperSkillLength = 2 + SkillNameLength;
+    constexpr int HelperDataLength = 257; // configuracion del MU Helper: marca de inicio y 256 bytes
+    constexpr int HelperHeaderLength = 7 + HelperDataLength + 1; // C2, largo (2), FD, 07, espectro, clase, datos, cantidad
     constexpr int MaxSkills = 60;
     constexpr int KindCount = 7;
     constexpr int StatCount = 5; // fuerza, agilidad, vitalidad, energia y comando (solo el lord)
@@ -186,12 +185,6 @@ namespace
         BYTE data[ItemDataLength];
     };
 
-    struct SkillOption
-    {
-        int id;
-        char name[SkillNameLength + 1];
-    };
-
     struct Spectre
     {
         bool summoned;
@@ -207,8 +200,9 @@ namespace
         int bagCount;
         int money;
         bool helperReceived;
-        BYTE helper[HelperDataLength];  // lo que guardo el servidor
-        SkillOption skills[MaxSkills];
+        BYTE clientClass;               // la clase como la guarda el cliente
+        BYTE helper[HelperDataLength];  // la configuracion del MU Helper del espectro (0xFF al empezar: sin datos)
+        WORD skills[MaxSkills];         // las skills que conoce
         int skillCount;
     };
 
@@ -226,15 +220,14 @@ namespace
     int g_suppressedKey = 0;                 // tecla que se borra de la tabla hasta que se suelte
     std::deque<std::string> g_pendingChat;
     bool g_open = false;
-    bool g_helperMode = false;       // la ventana de la izquierda muestra el helper en lugar de los datos
     bool g_mouseOver = false;
     bool g_received = false;
     int g_tab = 0;
+    bool g_gameHelperReady = false;  // la ventana del MU Helper del juego se puede usar para los espectros
+    int g_helperKind = -1;           // espectro cuyo helper muestra la ventana del MU Helper del juego, o -1
     Spectre g_spectres[KindCount] = {};
     int g_edit[KindCount][StatCount] = {}; // porcentajes que el jugador esta cambiando
     bool g_editing[KindCount] = {};  // los cambio y todavia no los aplico
-    BYTE g_helperEdit[KindCount][HelperDataLength] = {}; // el helper que el jugador esta cambiando
-    bool g_helperEditing[KindCount] = {};
     DWORD g_marked[IdMask + 1] = {}; // GetTickCount de la ultima marca de espectro de cada objeto
 
     // El nombre largo de cada objeto (p. ej. "Invocadora Recuperada") y cuando llego.
@@ -323,19 +316,6 @@ namespace
         CtlApply = 40,
         CtlHelper = 41,
         CtlInfoClose = 42,
-        CtlBasicPrev = 50,
-        CtlBasicNext = 51,
-        CtlSkillPrev = 52,     // + skill extra (0 o 1)
-        CtlSkillNext = 54,
-        CtlModePrev = 56,
-        CtlModeNext = 58,
-        CtlValueMinus = 60,
-        CtlValuePlus = 62,
-        CtlAttackers = 64,
-        CtlSupport = 66,
-        CtlLoot = 70,          // + bit del loot
-        CtlSave = 80,
-        CtlBack = 81,
         CtlInventoryClose = 90,
         CtlTakeAll = 91,
         CtlMoney = 92,
@@ -464,61 +444,9 @@ namespace
         return g_received && g_spectres[kind].victories == 0;
     }
 
-    // --- Helper: los datos son los de SpectreHelperOptions del servidor ---
-    // [0..1] skill principal (0 automatica), [2..7] y [8..13] las dos skills extra (skill 2 bytes, modo 0 apagada /
-    // 1 cada N segundos / 2 con N monstruos, segundos, monstruos de 2 a 5, solo los que lo atacan), [14] loot (bits:
-    // todo, joyas, zen, excelentes, ancient, mejoras), [15] 1 si no buffea ni cura al grupo, [16] libre.
-    constexpr int HelperExtraOffset[2] = { 2, 8 };
-    constexpr int HelperLoot = 14, HelperNoSupport = 15;
-    constexpr int LootCount = 6;
-    const char* const LootName[LootCount] = { "Todo", "Joyas", "Zen", "Excelentes", "Ancient", "Mejoras" };
-
     int ReadShort(const BYTE* data)
     {
         return data[0] | (data[1] << 8);
-    }
-
-    void WriteShort(BYTE* data, int value)
-    {
-        data[0] = static_cast<BYTE>(value);
-        data[1] = static_cast<BYTE>(value >> 8);
-    }
-
-    const char* SkillName(int kind, int id, const char* none)
-    {
-        if (id == 0)
-        {
-            return none;
-        }
-
-        const Spectre& spectre = g_spectres[kind];
-        for (int i = 0; i < spectre.skillCount; i++)
-        {
-            if (spectre.skills[i].id == id)
-            {
-                return spectre.skills[i].name;
-            }
-        }
-
-        return "?";
-    }
-
-    // La skill anterior o siguiente de la lista (0 = automatica o ninguna, antes de la primera).
-    int CycleSkill(int kind, int id, int step)
-    {
-        const Spectre& spectre = g_spectres[kind];
-        const int count = spectre.skillCount + 1;
-        int index = 0;
-        for (int i = 0; i < spectre.skillCount; i++)
-        {
-            if (spectre.skills[i].id == id)
-            {
-                index = i + 1;
-            }
-        }
-
-        index = (index + step + count) % count;
-        return index == 0 ? 0 : spectre.skills[index - 1].id;
     }
 
     void AddControl(int id, ControlKind kind, const Rect& window, Rect rect, const char* text, bool enabled = true,
@@ -534,93 +462,33 @@ namespace
         g_controls[g_controlCount++] = { id, kind, rect, text, enabled, checked };
     }
 
-    // Textos del helper que dependen de la eleccion (el control guarda el puntero).
-    char g_selectorText[3][SkillNameLength + 8];
-    char g_modeText[2][32];
-    char g_valueText[2][24];
-
-    // Fila del helper: la skill principal arriba, despues las dos extra (skill, modo y valor).
-    constexpr float HelperBasicTop = 58.0f, HelperExtraTop = 100.0f, HelperExtraHeight = 76.0f;
-    constexpr float HelperSupportTop = 256.0f, HelperLootTop = 296.0f;
-
     void BuildInfoControls(const Rect& window)
     {
         const Spectre& spectre = g_spectres[g_tab];
         AddControl(CtlInfoClose, KindExit, window, { 13, BottomButtonTop, 36, 29 }, nullptr);
-        if (!g_helperMode)
+        for (int tab = 0; tab < KindCount; tab++)
         {
-            for (int tab = 0; tab < KindCount; tab++)
-            {
-                const int row = tab / 4;
-                const int column = tab % 4;
-                const float left = row == 0 ? 22.0f + column * 37.0f : 40.5f + column * 37.0f;
-                AddControl(CtlTab + tab, KindTabButton, window, { left, 38.0f + row * 24.0f, 35, 21 }, KindTab[tab], true, tab == g_tab);
-            }
-
-            AddControl(CtlSummon, KindButton, window, { 26, 124, 64, 24 }, spectre.summoned ? "Retirar" : "Invocar", !IsLocked(g_tab));
-            AddControl(CtlReset, KindButton, window, { 100, 124, 64, 24 }, "Reset", spectre.summoned);
-            if (spectre.summoned)
-            {
-                for (int stat = 0; stat < StatsOf(g_tab); stat++)
-                {
-                    const float top = 162.0f + stat * 20.0f;
-                    AddControl(CtlMinus + stat, KindSmallButton, window, { 104, top, 16, 16 }, "-", g_edit[g_tab][stat] >= PercentStep);
-                    AddControl(CtlPlus + stat, KindSmallButton, window, { 150, top, 16, 16 }, "+", g_edit[g_tab][stat] + PercentStep <= 100);
-                }
-
-                AddControl(CtlApply, KindButton, window, { 100, 264, 64, 24 }, "Aplicar", g_editing[g_tab] && EditTotal(g_tab) == 100);
-                AddControl(CtlHelper, KindButton, window, { 41, 320, 108, 29 }, "Helper", spectre.helperReceived);
-            }
-
-            return;
+            const int row = tab / 4;
+            const int column = tab % 4;
+            const float left = row == 0 ? 22.0f + column * 37.0f : 40.5f + column * 37.0f;
+            AddControl(CtlTab + tab, KindTabButton, window, { left, 38.0f + row * 24.0f, 35, 21 }, KindTab[tab], true, tab == g_tab);
         }
 
-        // El helper del espectro de la pestana.
-        const BYTE* edit = g_helperEdit[g_tab];
-        sprintf_s(g_selectorText[0], "%s", SkillName(g_tab, ReadShort(edit), "Automatica"));
-        AddControl(CtlBasicPrev, KindSmallButton, window, { 24, HelperBasicTop, 16, 16 }, "<");
-        AddControl(CtlBasicNext, KindSmallButton, window, { 150, HelperBasicTop, 16, 16 }, ">");
-        for (int extra = 0; extra < 2; extra++)
+        AddControl(CtlSummon, KindButton, window, { 26, 124, 64, 24 }, spectre.summoned ? "Retirar" : "Invocar", !IsLocked(g_tab));
+        AddControl(CtlReset, KindButton, window, { 100, 124, 64, 24 }, "Reset", spectre.summoned);
+        if (spectre.summoned)
         {
-            const BYTE* slot = edit + HelperExtraOffset[extra];
-            const float top = HelperExtraTop + extra * HelperExtraHeight;
-            const int mode = slot[2];
-            const bool hasSkill = ReadShort(slot) != 0;
-            sprintf_s(g_selectorText[1 + extra], "%s", SkillName(g_tab, ReadShort(slot), "Ninguna"));
-            sprintf_s(g_modeText[extra], "%s", !hasSkill ? "-" : mode == 1 ? "Cada tantos segundos" : mode == 2 ? "Con monstruos cerca" : "Apagada");
-            AddControl(CtlSkillPrev + extra, KindSmallButton, window, { 24, top, 16, 16 }, "<");
-            AddControl(CtlSkillNext + extra, KindSmallButton, window, { 150, top, 16, 16 }, ">");
-            AddControl(CtlModePrev + extra, KindSmallButton, window, { 24, top + 19, 16, 16 }, "<", hasSkill);
-            AddControl(CtlModeNext + extra, KindSmallButton, window, { 150, top + 19, 16, 16 }, ">", hasSkill);
-            g_valueText[extra][0] = 0;
-            if (hasSkill && mode == 1)
+            for (int stat = 0; stat < StatsOf(g_tab); stat++)
             {
-                sprintf_s(g_valueText[extra], "%d segundos", slot[3]);
-                AddControl(CtlValueMinus + extra, KindSmallButton, window, { 24, top + 38, 16, 16 }, "-", slot[3] > 1);
-                AddControl(CtlValuePlus + extra, KindSmallButton, window, { 150, top + 38, 16, 16 }, "+", slot[3] < 60);
+                const float top = 162.0f + stat * 20.0f;
+                AddControl(CtlMinus + stat, KindSmallButton, window, { 104, top, 16, 16 }, "-", g_edit[g_tab][stat] >= PercentStep);
+                AddControl(CtlPlus + stat, KindSmallButton, window, { 150, top, 16, 16 }, "+", g_edit[g_tab][stat] + PercentStep <= 100);
             }
-            else if (hasSkill && mode == 2)
-            {
-                sprintf_s(g_valueText[extra], "%d o mas", slot[4]);
-                AddControl(CtlValueMinus + extra, KindSmallButton, window, { 24, top + 38, 16, 16 }, "-", slot[4] > 2);
-                AddControl(CtlValuePlus + extra, KindSmallButton, window, { 96, top + 38, 16, 16 }, "+", slot[4] < 5);
-                AddControl(CtlAttackers + extra, KindCheck, window, { 116, top + 38, 15, 15 }, "Atacan", true, slot[5] != 0);
-            }
-        }
 
-        AddControl(CtlSupport, KindCheck, window, { 24, HelperSupportTop, 15, 15 }, "Buffear y curar al grupo", true,
-            edit[HelperNoSupport] == 0);
-        const bool all = (edit[HelperLoot] & 1) != 0;
-        for (int bit = 0; bit < LootCount; bit++)
-        {
-            const float left = bit % 2 == 0 ? 24.0f : 98.0f;
-            const float top = HelperLootTop + (bit / 2) * 19.0f;
-            AddControl(CtlLoot + bit, KindCheck, window, { left, top, 15, 15 }, LootName[bit], bit == 0 || !all,
-                (edit[HelperLoot] & (1 << bit)) != 0);
+            AddControl(CtlApply, KindButton, window, { 100, 264, 64, 24 }, "Aplicar", g_editing[g_tab] && EditTotal(g_tab) == 100);
+            AddControl(CtlHelper, KindButton, window, { 41, 320, 108, 29 }, g_helperKind == g_tab ? "Helper abierto" : "Helper",
+                spectre.helperReceived && g_gameHelperReady);
         }
-
-        AddControl(CtlSave, KindButton, window, { 54, BottomButtonTop + 2, 64, 24 }, "Guardar", g_helperEditing[g_tab]);
-        AddControl(CtlBack, KindButton, window, { 120, BottomButtonTop + 2, 50, 24 }, "Volver");
     }
 
     void BuildInventoryControls(const Rect& window)
@@ -725,7 +593,6 @@ namespace
     void SetOpen(bool open)
     {
         g_open = open;
-        g_helperMode = false;
         g_mouseOver = MouseOverPanel();
         if (open)
         {
@@ -833,7 +700,7 @@ namespace
         }
     }
 
-    // C2 [largo] FD 07 [clase] [helper, 17 bytes] [cantidad] y por skill [numero, 2 bytes] [nombre, 24 bytes].
+    // C2 [largo] FD 07 [espectro] [clase del cliente] [MU Helper, 257 bytes] [cantidad] y por skill [numero, 2 bytes].
     void ReadHelper(const BYTE* packet, int size)
     {
         if (size < HelperHeaderLength || packet[5] >= KindCount)
@@ -841,30 +708,17 @@ namespace
             return;
         }
 
-        const int kind = packet[5];
-        Spectre& spectre = g_spectres[kind];
-        memcpy(spectre.helper, packet + 6, HelperDataLength);
+        Spectre& spectre = g_spectres[packet[5]];
+        spectre.clientClass = packet[6];
+        memcpy(spectre.helper, packet + 7, HelperDataLength);
         spectre.skillCount = 0;
-        const int count = packet[6 + HelperDataLength];
-        for (int i = 0; i < count && spectre.skillCount < MaxSkills; i++)
+        const int count = packet[HelperHeaderLength - 1];
+        for (int i = 0; i < count && spectre.skillCount < MaxSkills && HelperHeaderLength + (i + 1) * 2 <= size; i++)
         {
-            const BYTE* data = packet + HelperHeaderLength + i * HelperSkillLength;
-            if (data + HelperSkillLength > packet + size)
-            {
-                break;
-            }
-
-            SkillOption& skill = spectre.skills[spectre.skillCount++];
-            skill.id = ReadShort(data);
-            memcpy(skill.name, data + 2, SkillNameLength);
-            skill.name[SkillNameLength] = '\0';
+            spectre.skills[spectre.skillCount++] = static_cast<WORD>(ReadShort(packet + HelperHeaderLength + i * 2));
         }
 
         spectre.helperReceived = true;
-        if (!g_helperEditing[kind])
-        {
-            memcpy(g_helperEdit[kind], spectre.helper, HelperDataLength);
-        }
     }
 
     // Corta el texto en lineas de como mucho StoryLineChars caracteres, por palabras.
@@ -1063,77 +917,263 @@ namespace
         }
     }
 
-    // --- Mouse y teclado ---
-    void SendHelper()
-    {
-        char text[96];
-        int length = sprintf_s(text, "/espectro h %s ", KindCommand[g_tab]);
-        for (int i = 0; i < HelperDataLength; i++)
-        {
-            length += sprintf_s(text + length, sizeof(text) - length, "%02X", g_helperEdit[g_tab][i]);
-        }
+    // --- La ventana del MU Helper del juego (Z), para el helper de un espectro ---
+    // El boton Helper guarda la configuracion propia (0x00960320), pone la del espectro en el objeto del MU Helper
+    // (0x0095D680 por defecto y 0x00960A90 con los datos, como al recibir C2 AE) y abre la ventana 0x4F. Mientras la
+    // ventana trabaja (dibujo, paso, mouse y teclado: entradas 0-3 de su tabla virtual 0x00D45C20, y al abrirla) el
+    // personaje tiene la clase (CHARACTER +0x13, atributos +0x0B) y la lista de skills (atributos +0x76 cantidad, +0x78)
+    // del espectro: la ventana las usa para las paginas de la clase y para pasar skills a indices y al reves. Al
+    // guardar, la ventana llama a 0x0095DA50 (0x007FA86F), que manda C2 AE con la marca de inicio 0: se reemplaza por
+    // el mismo paquete con la marca 0x10 + espectro, que el servidor guarda en el espectro. Al cerrarse la ventana
+    // vuelve la configuracion propia.
+    constexpr DWORD HelperObjectPointer = 0x00E8CB7C;   // el objeto del MU Helper (0x004DB240 lo devuelve)
+    constexpr DWORD HelperResetFunction = 0x0095D680;   // thiscall(): opciones por defecto
+    constexpr DWORD HelperLoadFunction = 0x00960A90;    // thiscall(datos despues de la marca de inicio)
+    constexpr DWORD HelperWriteFunction = 0x00960320;   // thiscall(256 bytes): los datos como se mandan
+    constexpr DWORD HelperSendFunction = 0x0095DA50;    // thiscall(): guarda y manda C2 AE
+    constexpr DWORD HelperSendCallSite = 0x007FA86F;    // CALL 0x0095DA50 de la ventana al guardar
+    constexpr DWORD HelperWindowVtable = 0x00D45C20;    // dibujo, paso, mouse, teclado
+    constexpr DWORD HelperWindowMethods[4] = { 0x007F63A0, 0x007F6370, 0x007F3DD0, 0x007F4980 };
+    constexpr DWORD UiFunction = 0x00860FC0;            // el sistema de ventanas
+    constexpr DWORD UiIsVisibleFunction = 0x0085EAD0;   // thiscall(ventana)
+    constexpr DWORD UiShowFunction = 0x0085EB00;        // thiscall(ventana)
+    constexpr DWORD UiHideFunction = 0x0085F850;        // thiscall(ventana)
+    constexpr int HelperWindow = 0x4F;
+    constexpr DWORD HeroPointer = 0x07BC4F04;           // CHARACTER del personaje: +0x13 clase
+    constexpr DWORD AttributesPointer = 0x08128AC8;     // atributos del personaje: +0x0B clase, +0x76 skills, +0x78 lista
+    constexpr int HelperSendLength = 256;
+    constexpr BYTE SpectreHelperMarker = 0x10;          // + espectro
+    // Paquete del juego (como 0x0095DA50): crear, cabecera, un byte, bytes, mandar, destruir.
+    constexpr DWORD PacketCreateFunction = 0x00404B40, PacketHeaderFunction = 0x00404B90, PacketByteFunction = 0x004050D0;
+    constexpr DWORD PacketBytesFunction = 0x00404C10, PacketSendFunction = 0x00404D70, PacketDestroyFunction = 0x00404B60;
+    constexpr int PacketObjectSize = 0x900;
 
-        QueueChat(text);
-        g_helperEditing[g_tab] = false;
+    using WindowMethod = bool(__thiscall*)(void*);
+    WindowMethod g_helperMethods[4] = {};
+    BYTE g_ownHelper[HelperSendLength];    // la configuracion propia mientras tanto
+
+    struct HelperSwap
+    {
+        int depth;
+        int count;
+        BYTE attributeClass;
+        BYTE heroClass;
+        BYTE skillCount;
+        WORD skills[MaxSkills];
+    };
+
+    HelperSwap g_swap = {};
+
+    DWORD Ui()
+    {
+        return reinterpret_cast<DWORD(__cdecl*)()>(UiFunction)();
     }
 
-    void ClickHelper(int id)
+    bool IsWindowVisible(int window)
     {
-        BYTE* edit = g_helperEdit[g_tab];
-        if (id == CtlBasicPrev || id == CtlBasicNext)
-        {
-            WriteShort(edit, CycleSkill(g_tab, ReadShort(edit), id == CtlBasicNext ? 1 : -1));
-        }
-        else if (id >= CtlSkillPrev && id < CtlSkillPrev + 4)
-        {
-            // Prev 52, 53 y Next 54, 55
-            const bool next = id >= CtlSkillNext;
-            BYTE* slot = edit + HelperExtraOffset[id - (next ? CtlSkillNext : CtlSkillPrev)];
-            WriteShort(slot, CycleSkill(g_tab, ReadShort(slot), next ? 1 : -1));
-            if (ReadShort(slot) == 0)
-            {
-                slot[2] = 0;
-            }
-            else if (slot[2] == 0)
-            {
-                slot[2] = 1; // una skill elegida empieza usandose por tiempo
-            }
-        }
-        else if (id >= CtlModePrev && id < CtlModePrev + 4)
-        {
-            const bool next = id >= CtlModeNext;
-            BYTE* slot = edit + HelperExtraOffset[id - (next ? CtlModeNext : CtlModePrev)];
-            slot[2] = static_cast<BYTE>((slot[2] + (next ? 1 : 2)) % 3);
-        }
-        else if (id >= CtlValueMinus && id < CtlValueMinus + 4)
-        {
-            const bool plus = id >= CtlValuePlus;
-            BYTE* slot = edit + HelperExtraOffset[id - (plus ? CtlValuePlus : CtlValueMinus)];
-            BYTE& value = slot[2] == 1 ? slot[3] : slot[4];
-            const int step = slot[2] == 1 && value >= 10 ? 5 : 1;
-            value = static_cast<BYTE>(plus ? value + step : value - step);
-        }
-        else if (id == CtlAttackers || id == CtlAttackers + 1)
-        {
-            BYTE* slot = edit + HelperExtraOffset[id - CtlAttackers];
-            slot[5] = slot[5] != 0 ? 0 : 1;
-        }
-        else if (id == CtlSupport)
-        {
-            edit[HelperNoSupport] = edit[HelperNoSupport] != 0 ? 0 : 1;
-        }
-        else if (id >= CtlLoot && id < CtlLoot + LootCount)
-        {
-            edit[HelperLoot] ^= static_cast<BYTE>(1 << (id - CtlLoot));
-        }
-        else
+        const DWORD ui = Ui();
+        return ui != 0 && reinterpret_cast<bool(__thiscall*)(DWORD, int)>(UiIsVisibleFunction)(ui, window);
+    }
+
+    void SwapIn()
+    {
+        if (g_helperKind < 0 || g_swap.depth++ > 0)
         {
             return;
         }
 
-        g_helperEditing[g_tab] = memcmp(edit, g_spectres[g_tab].helper, HelperDataLength) != 0;
+        BYTE* const attributes = *reinterpret_cast<BYTE**>(AttributesPointer);
+        BYTE* const hero = *reinterpret_cast<BYTE**>(HeroPointer);
+        if (attributes == nullptr || hero == nullptr)
+        {
+            g_swap.count = -1;
+            return;
+        }
+
+        const Spectre& spectre = g_spectres[g_helperKind];
+        g_swap.count = spectre.skillCount;
+        g_swap.attributeClass = attributes[0x0B];
+        g_swap.heroClass = hero[0x13];
+        g_swap.skillCount = attributes[0x76];
+        memcpy(g_swap.skills, attributes + 0x78, g_swap.count * sizeof(WORD));
+        attributes[0x0B] = spectre.clientClass;
+        hero[0x13] = spectre.clientClass;
+        attributes[0x76] = static_cast<BYTE>(spectre.skillCount);
+        memcpy(attributes + 0x78, spectre.skills, spectre.skillCount * sizeof(WORD));
     }
 
+    void SwapOut()
+    {
+        if (g_swap.depth == 0 || --g_swap.depth > 0 || g_swap.count < 0)
+        {
+            return;
+        }
+
+        BYTE* const attributes = *reinterpret_cast<BYTE**>(AttributesPointer);
+        BYTE* const hero = *reinterpret_cast<BYTE**>(HeroPointer);
+        if (attributes == nullptr || hero == nullptr)
+        {
+            return;
+        }
+
+        attributes[0x0B] = g_swap.attributeClass;
+        hero[0x13] = g_swap.heroClass;
+        attributes[0x76] = g_swap.skillCount;
+        memcpy(attributes + 0x78, g_swap.skills, g_swap.count * sizeof(WORD));
+    }
+
+    // Llama a un metodo de la ventana del MU Helper con la clase y las skills del espectro.
+    bool CallHelperMethod(int index, void* window)
+    {
+        SwapIn();
+        bool result = false;
+        __try
+        {
+            result = g_helperMethods[index](window);
+        }
+        __finally
+        {
+            SwapOut();
+        }
+
+        return result;
+    }
+
+    bool __fastcall HelperRenderHook(void* window, void*) { return CallHelperMethod(0, window); }
+    bool __fastcall HelperUpdateHook(void* window, void*) { return CallHelperMethod(1, window); }
+    bool __fastcall HelperMouseHook(void* window, void*) { return CallHelperMethod(2, window); }
+    bool __fastcall HelperKeyHook(void* window, void*) { return CallHelperMethod(3, window); }
+
+    // Pone una configuracion en el objeto del MU Helper, como al recibir C2 AE: marca de inicio 0 y los datos.
+    void LoadHelper(DWORD helper, const BYTE* data, bool hasData)
+    {
+        reinterpret_cast<void(__thiscall*)(DWORD)>(HelperResetFunction)(helper);
+        if (hasData)
+        {
+            reinterpret_cast<bool(__thiscall*)(DWORD, const BYTE*)>(HelperLoadFunction)(helper, data);
+        }
+    }
+
+    // Vuelve la configuracion propia cuando se cierra la ventana.
+    void RestoreOwnHelper()
+    {
+        if (g_helperKind < 0)
+        {
+            return;
+        }
+
+        g_helperKind = -1;
+        const DWORD helper = *reinterpret_cast<DWORD*>(HelperObjectPointer);
+        if (helper != 0)
+        {
+            LoadHelper(helper, g_ownHelper, true);
+        }
+    }
+
+    void OpenGameHelper(int kind)
+    {
+        const Spectre& spectre = g_spectres[kind];
+        const DWORD ui = Ui();
+        const DWORD helper = *reinterpret_cast<DWORD*>(HelperObjectPointer);
+        if (!g_gameHelperReady || !spectre.helperReceived || ui == 0 || helper == 0)
+        {
+            return;
+        }
+
+        if (IsWindowVisible(HelperWindow))
+        {
+            reinterpret_cast<void(__thiscall*)(DWORD, int)>(UiHideFunction)(ui, HelperWindow);
+            RestoreOwnHelper();
+        }
+
+        if (!reinterpret_cast<bool(__thiscall*)(DWORD, BYTE*)>(HelperWriteFunction)(helper, g_ownHelper))
+        {
+            g_log("Espectros: no se pudo leer la configuracion del MU Helper.");
+            return;
+        }
+
+        g_helperKind = kind;
+        LoadHelper(helper, spectre.helper + 1, spectre.helper[0] == 0);
+        SwapIn();
+        __try
+        {
+            reinterpret_cast<void(__thiscall*)(DWORD, int)>(UiShowFunction)(ui, HelperWindow);
+        }
+        __finally
+        {
+            SwapOut();
+        }
+    }
+
+    void SendSpectreHelper(int kind, const BYTE* data)
+    {
+        BYTE packet[PacketObjectSize];
+        reinterpret_cast<void(__thiscall*)(void*)>(PacketCreateFunction)(packet);
+        reinterpret_cast<void(__thiscall*)(void*, int, int)>(PacketHeaderFunction)(packet, 0xC2, 0xAE);
+        reinterpret_cast<void*(__thiscall*)(void*, int)>(PacketByteFunction)(packet, SpectreHelperMarker + kind);
+        reinterpret_cast<void(__thiscall*)(void*, const void*, int, int)>(PacketBytesFunction)(packet, data, HelperSendLength, 1);
+        reinterpret_cast<void(__thiscall*)(void*, int, int)>(PacketSendFunction)(packet, 0, 0);
+        reinterpret_cast<void(__thiscall*)(void*)>(PacketDestroyFunction)(packet);
+    }
+
+    // Reemplaza a la llamada de la ventana a 0x0095DA50 (guardar y mandar).
+    void __fastcall HelperSendHook(DWORD helper, void*)
+    {
+        if (g_helperKind < 0)
+        {
+            reinterpret_cast<void(__thiscall*)(DWORD)>(HelperSendFunction)(helper);
+            return;
+        }
+
+        BYTE data[HelperSendLength];
+        if (reinterpret_cast<bool(__thiscall*)(DWORD, BYTE*)>(HelperWriteFunction)(helper, data))
+        {
+            Spectre& spectre = g_spectres[g_helperKind];
+            spectre.helper[0] = 0;
+            memcpy(spectre.helper + 1, data, HelperSendLength);
+            SendSpectreHelper(g_helperKind, data);
+        }
+    }
+
+    bool InstallGameHelper()
+    {
+        const DWORD* vtable = reinterpret_cast<const DWORD*>(HelperWindowVtable);
+        for (int i = 0; i < 4; i++)
+        {
+            if (vtable[i] != HelperWindowMethods[i])
+            {
+                return false;
+            }
+        }
+
+        const BYTE* call = reinterpret_cast<const BYTE*>(HelperSendCallSite);
+        if (call[0] != 0xE8 || HelperSendCallSite + 5 + *reinterpret_cast<const DWORD*>(call + 1) != HelperSendFunction)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < 4; i++)
+        {
+            g_helperMethods[i] = reinterpret_cast<WindowMethod>(vtable[i]);
+        }
+
+        const DWORD hooks[4] = { reinterpret_cast<DWORD>(&HelperRenderHook), reinterpret_cast<DWORD>(&HelperUpdateHook),
+            reinterpret_cast<DWORD>(&HelperMouseHook), reinterpret_cast<DWORD>(&HelperKeyHook) };
+        BYTE redirect[5] = { 0xE8 };
+        *reinterpret_cast<DWORD*>(redirect + 1) = reinterpret_cast<DWORD>(&HelperSendHook) - (HelperSendCallSite + 5);
+        return WriteCode(HelperWindowVtable, hooks, sizeof(hooks)) && WriteCode(HelperSendCallSite, redirect, sizeof(redirect));
+    }
+
+    // Cada cuadro: si la ventana del juego se cerro, vuelve la configuracion propia.
+    void CheckGameHelper()
+    {
+        if (g_helperKind >= 0 && !IsWindowVisible(HelperWindow))
+        {
+            RestoreOwnHelper();
+        }
+    }
+
+    // --- Mouse y teclado ---
     void Click(int id)
     {
         const Control* control = FindControl(id);
@@ -1191,15 +1231,7 @@ namespace
         }
         else if (id == CtlHelper)
         {
-            g_helperMode = true;
-        }
-        else if (id == CtlBack)
-        {
-            g_helperMode = false;
-        }
-        else if (id == CtlSave)
-        {
-            SendHelper();
+            OpenGameHelper(g_tab);
         }
         else if (id == CtlTakeAll)
         {
@@ -1214,10 +1246,6 @@ namespace
         else if (id == CtlInfoClose || id == CtlInventoryClose)
         {
             SetOpen(false);
-        }
-        else
-        {
-            ClickHelper(id);
         }
     }
 
@@ -1756,35 +1784,6 @@ namespace
         char text[96];
         g_ox = window.left;
         g_oy = window.top;
-        if (g_helperMode)
-        {
-            sprintf_s(text, "Helper de %s", spectre.summoned ? spectre.name : KindName[g_tab]);
-            Text(text, 0, 12, FrameWidth, SortCenter, white, true);
-            Text("Skill principal", 24, HelperBasicTop - 14, 150, SortLeft, gold, false);
-            Text(g_selectorText[0], 40, HelperBasicTop + 2, 110, SortCenter, white, false);
-            for (int extra = 0; extra < 2; extra++)
-            {
-                const float top = HelperExtraTop + extra * HelperExtraHeight;
-                sprintf_s(text, "Skill extra %d", extra + 1);
-                Text(text, 24, top - 14, 150, SortLeft, gold, false);
-                Text(g_selectorText[1 + extra], 40, top + 2, 110, SortCenter, white, false);
-                Text(g_modeText[extra], 40, top + 21, 110, SortCenter, white, false);
-                if (g_valueText[extra][0] != 0)
-                {
-                    const BYTE mode = g_helperEdit[g_tab][HelperExtraOffset[extra] + 2];
-                    Text(g_valueText[extra], 40, top + 40, mode == 1 ? 110.0f : 56.0f, SortCenter, white, false);
-                }
-            }
-
-            Text("Lootear (a su bolsa)", 24, HelperLootTop - 16, 150, SortLeft, gold, false);
-            if (g_helperEditing[g_tab])
-            {
-                Text("Hay cambios sin guardar", 0, BottomButtonTop - 16, FrameWidth, SortCenter, Color(255, 120, 120), false);
-            }
-
-            return;
-        }
-
         Text("Espectros", 0, 12, FrameWidth, SortCenter, white, true);
         constexpr float InfoTop = 90.0f;
         if (!g_received)
@@ -2054,9 +2053,22 @@ namespace
         }
     }
 
+    void CheckGameHelperSafely()
+    {
+        __try
+        {
+            CheckGameHelper();
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            g_helperKind = -1;
+        }
+    }
+
     void __cdecl DrawHook()
     {
         RestoreAlphaSafely();
+        CheckGameHelperSafely();
         if (g_open)
         {
             DrawPanel();
@@ -2136,6 +2148,12 @@ extern "C" __declspec(dllexport) bool StartEspectros(const EspectrosHost* host)
     {
         g_log("Espectros: no se pudo instalar.");
         return false;
+    }
+
+    g_gameHelperReady = InstallGameHelper();
+    if (!g_gameHelperReady)
+    {
+        g_log("Espectros: la ventana del MU Helper no coincide; el boton Helper no hace nada.");
     }
 
     host->setBeforeRender(&BeforeRender);

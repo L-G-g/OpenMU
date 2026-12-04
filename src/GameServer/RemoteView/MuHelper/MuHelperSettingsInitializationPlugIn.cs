@@ -18,6 +18,15 @@ using MUnique.OpenMU.PlugIns;
 [Guid("E2306042-8484-4082-9421-7D2DC03F7D51")]
 public class MuHelperSettingsInitializationPlugIn : IPlayerStateChangedPlugIn
 {
+    /// <summary>
+    /// Initializes static members of the <see cref="MuHelperSettingsInitializationPlugIn"/> class.
+    /// Spectres (game logic) parse their MU Helper configuration with the same serializer.
+    /// </summary>
+    static MuHelperSettingsInitializationPlugIn()
+    {
+        GameLogic.Spectres.SpectreHelperConfiguration.Parser = MuHelperSettingsSerializer.TryDeserialize;
+    }
+
     /// <inheritdoc />
     public ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {

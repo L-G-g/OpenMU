@@ -30,7 +30,7 @@ public sealed class SpectrePlayer : OfflinePlayer, IPlayerSurrogate, ISpectreCha
         this.Owner = owner;
         this.Kind = kind;
         this.Configuration = configuration;
-        this.MuHelperSettings = new SpectreMuHelperSettings(this, options: this.HelperOptions);
+        this.MuHelperSettings = new SpectreMuHelperSettings(this, configuration: this.HelperConfiguration);
     }
 
     /// <summary>
@@ -47,9 +47,9 @@ public sealed class SpectrePlayer : OfflinePlayer, IPlayerSurrogate, ISpectreCha
     public override bool RespawnAndContinue => true;
 
     /// <summary>
-    /// Gets the options of the helper of this spectre, which its owner chose: the skills it uses and what it loots.
+    /// Gets the MU Helper configuration of this spectre, which its owner edits with the MU Helper window of the client.
     /// </summary>
-    public SpectreHelperOptions HelperOptions { get; } = new();
+    public SpectreHelperConfiguration HelperConfiguration { get; } = new();
 
     /// <summary>
     /// Gets a value indicating whether this spectre waits outside of any map, e.g. while its owner is in a safezone.
@@ -138,7 +138,7 @@ public sealed class SpectrePlayer : OfflinePlayer, IPlayerSurrogate, ISpectreCha
         // pick up items and pay the offline leveling fee.
         if (this.SelectedCharacter is { } character)
         {
-            this.HelperOptions.Load(character);
+            this.HelperConfiguration.Load(character);
         }
 
         this._intelligence = new SpectreIntelligence(this);
