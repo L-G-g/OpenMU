@@ -727,6 +727,7 @@ La ventana contesta con `/espectro <g|m|e>`, `/espectro reset`, `/espectro quita
 | `0x00E8CB7C`, `0x0095D680`, `0x00960A90`, `0x00960320` | Objeto del MU Helper, opciones por defecto, cargar y escribir la configuración (256 bytes) | Guardar la propia, poner la del espectro y volver a la propia |
 | `0x00D45C20` (entradas 0-3), `0x0085EB00` | Tabla virtual de la ventana del MU Helper (dibujo, paso, mouse, teclado) y mostrar ventana | Mientras trabaja: clase (`CHARACTER +0x13`, atributos `+0x0B`) y skills (atributos `+0x76`, `+0x78`) del espectro |
 | `0x007FA86F` | `CALL 0x0095DA50` (guardar y mandar `C2 AE`) de la ventana | Con un espectro: el mismo paquete con la marca `0x10 + espectro` |
+| `0x00814EF0` (PUSH en `0x00813A84` y `0x008122B0`) | Dibujo diferido de la descripción de una skill de la lista | Con un espectro: con sus skills |
 | OBJECT `+0x98` | Alfa del objeto (CHARACTER `+0x308`) | Al empezar cada cuadro (`camera3d.dll`) se baja al de `Alpha` para los espectros; después de la interfaz vuelve al que tenía |
 
 `camera3d.dll` le avisa al empezar cada cuadro, le pasa el teclado en cada paso de lógica y le pregunta antes de equipar un item con click derecho

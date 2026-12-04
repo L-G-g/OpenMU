@@ -949,6 +949,11 @@ namespace
     constexpr DWORD UiShowFunction = 0x0085EB00;        // thiscall(ventana)
     constexpr DWORD UiHideFunction = 0x0085F850;        // thiscall(ventana)
     constexpr int HelperWindow = 0x4F;
+    // La descripcion de una skill (lista de skills 0x00813AB0) se dibuja despues, en una llamada diferida a 0x00814EF0
+    // que registra el dibujo de la lista de skills (PUSH en 0x00813A84) y que se borra en 0x008122B0: lee la skill de
+    // la lista del personaje por indice, asi que tambien necesita las skills del espectro.
+    constexpr DWORD SkillInfoCallback = 0x00814EF0;
+    constexpr DWORD SkillInfoPushSites[2] = { 0x00813A84, 0x008122B0 };
     constexpr DWORD HeroPointer = 0x07BC4F04;           // CHARACTER del personaje: +0x13 clase
     constexpr DWORD AttributesPointer = 0x08128AC8;     // atributos del personaje: +0x0B clase, +0x76 skills, +0x78 lista
     constexpr int HelperSendLength = 256;
@@ -1055,6 +1060,25 @@ namespace
     bool __fastcall HelperUpdateHook(void* window, void*) { return CallHelperMethod(1, window); }
     bool __fastcall HelperMouseHook(void* window, void*) { return CallHelperMethod(2, window); }
     bool __fastcall HelperKeyHook(void* window, void*) { return CallHelperMethod(3, window); }
+
+    void __cdecl SkillInfoHook(void* list)
+    {
+        if (g_helperKind < 0)
+        {
+            reinterpret_cast<void(__cdecl*)(void*)>(SkillInfoCallback)(list);
+            return;
+        }
+
+        SwapIn();
+        __try
+        {
+            reinterpret_cast<void(__cdecl*)(void*)>(SkillInfoCallback)(list);
+        }
+        __finally
+        {
+            SwapOut();
+        }
+    }
 
     // Pone una configuracion en el objeto del MU Helper, como al recibir C2 AE: marca de inicio 0 y los datos.
     void LoadHelper(DWORD helper, const BYTE* data, bool hasData)
@@ -1164,9 +1188,27 @@ namespace
             return false;
         }
 
+        for (DWORD site : SkillInfoPushSites)
+        {
+            const BYTE* push = reinterpret_cast<const BYTE*>(site);
+            if (push[0] != 0x68 || *reinterpret_cast<const DWORD*>(push + 1) != SkillInfoCallback)
+            {
+                return false;
+            }
+        }
+
         for (int i = 0; i < 4; i++)
         {
             g_helperMethods[i] = reinterpret_cast<WindowMethod>(vtable[i]);
+        }
+
+        const DWORD skillInfo = reinterpret_cast<DWORD>(&SkillInfoHook);
+        for (DWORD site : SkillInfoPushSites)
+        {
+            if (!WriteCode(site + 1, &skillInfo, sizeof(skillInfo)))
+            {
+                return false;
+            }
         }
 
         const DWORD hooks[4] = { reinterpret_cast<DWORD>(&HelperRenderHook), reinterpret_cast<DWORD>(&HelperUpdateHook),
