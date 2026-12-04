@@ -383,7 +383,9 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
         }
 
         await this.SummonAsync(owner, kind).ConfigureAwait(false);
-        await SendPanelAsync(owner).ConfigureAwait(false);
+
+        // With the bag and the helper: the window may be open, and its helper button waits for them.
+        await SendWindowAsync(owner).ConfigureAwait(false);
     }
 
     /// <summary>
