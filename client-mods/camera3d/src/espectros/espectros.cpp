@@ -12,13 +12,19 @@
 //     subir de nivel, ganar un duelo del refugio y al pedirlo.
 //   - C2 [largo] FD 02 y un texto (lineas separadas por \n, termina en 0): la historia que cuenta el Guardian de los
 //     espectros. Se muestra en una ventana con Entrar (manda /espectro refugio) y Cerrar.
+//   - C2 [largo] FD 06 [clase][zen, int32 LE][cantidad] y por item [casilla 0-63][12 bytes del item]: la bolsa del
+//     espectro (lo que lootea).
+//   - C2 [largo] FD 07 [clase][17 bytes de opciones][cantidad] y por skill [id u16 LE][nombre, 24 bytes]: el helper
+//     del espectro (skill principal, dos skills extra por tiempo o condicion, que lootear) y las skills que conoce.
 // La ventana contesta con el comando de chat /espectro, que el servidor ya entiende.
 //
-// La ventana (Shift+S) muestra una pestana por espectro (los bloqueados dicen como desbloquearlos): invocar o retirar, resetear, los items equipados (un click
-// lo quita y lo devuelve al inventario), las estadisticas y los porcentajes con los que el espectro reparte sus
-// puntos (+ y -, y Aplicar cuando suman 100). Con la ventana abierta, un click derecho sobre un item equipable del
-// inventario se lo equipa al espectro de la pestana elegida.
-//
+// La ventana (Shift+S) son dos ventanas con el marco del juego: a la izquierda los datos del espectro (pestanas por
+// clase, invocar o retirar, resetear, estadisticas y porcentajes) o su helper (boton Helper); a la derecha su
+// inventario con el mismo diseno que el del personaje (siluetas del equipo, bolsa de 8x8 y zen). Click izquierdo en
+// un item equipado o de la bolsa lo pasa al inventario propio; click derecho en uno de la bolsa se lo equipa; click en
+// el zen lo pasa al personaje. Con la ventana abierta, un click derecho sobre un item del inventario propio se lo da
+// al espectro (lo equipa si puede, si no va a su bolsa). Al pasar el mouse por un item se ve la descripcion del juego.
+
 // Como funciona:
 //   - La llamada al reparto de paquetes (0x0065FD79), el dibujo despues de la interfaz (0x004D9CCC) y la llamada a
 //     los eventos del mouse de las ventanas (0x00860998) ya pueden estar redirigidos por otras DLL (por ejemplo
@@ -97,6 +103,15 @@ namespace
     // --- Paquetes ---
     constexpr int CodeSpectres = 0xFD;
     constexpr BYTE SubCodePanel = 0x00, SubCodeSpectre = 0x01, SubCodeStory = 0x02, SubCodeTitle = 0x03;
+    constexpr BYTE SubCodeBag = 0x06, SubCodeHelper = 0x07;
+    constexpr int BagHeaderLength = 11;                 // C2, largo (2), FD, 06, clase, zen (4), cantidad
+    constexpr int BagItemLength = 1 + 12;               // lugar y los datos del item
+    constexpr int BagCells = 64;
+    constexpr int HelperDataLength = 17;
+    constexpr int HelperHeaderLength = 6 + HelperDataLength + 1; // C2, largo (2), FD, 07, clase, datos, cantidad
+    constexpr int SkillNameLength = 24;
+    constexpr int HelperSkillLength = 2 + SkillNameLength;
+    constexpr int MaxSkills = 60;
     constexpr int KindCount = 7;
     constexpr int StatCount = 5; // fuerza, agilidad, vitalidad, energia y comando (solo el lord)
     constexpr int EvolutionCount = 8;
@@ -112,6 +127,33 @@ namespace
     constexpr int EntryLength = EntryHeaderLength + SlotCount * SlotLength;
     constexpr DWORD MarkDuration = 5000; // la marca se repite cada 2 segundos
     constexpr DWORD TitleDuration = 10000; // el nombre largo se repite cada pocos segundos; despues el numero puede ser de otro
+
+    // --- Interfaz del juego (lo que usa el inventario, CNewUIMyInventory) ---
+    constexpr DWORD RenderImageFunction = 0x00790A00;  // void __cdecl (imagen, x, y, ancho, alto): la imagen desde su esquina
+    constexpr DWORD RenderBitmapFunction = 0x00637C60; // void __cdecl (imagen, x, y, ancho, alto, u, v, uAncho, vAlto, escala, escala, alfa)
+    constexpr DWORD RenderColorFunction = 0x006378A0;  // void __cdecl (x, y, ancho, alto, 0, 0): rectangulo del color actual
+    constexpr DWORD EndRenderColorFunction = 0x00637A30; // void __cdecl ()
+    constexpr DWORD DisableDepthTestFunction = 0x00635E10; // void __cdecl ()
+    constexpr DWORD BitmapsObject = 0x09816AA0;        // las imagenes cargadas
+    constexpr DWORD GetBitmapFunction = 0x0042CFE0;    // BITMAP* __thiscall (imagenes, numero): +0x104 ancho, +0x108 alto
+    constexpr DWORD UiSystem = 0x09867090;             // CNewUISystem: +0x24 administrador de items, +0x134 descripcion de items
+    constexpr DWORD UiSystemReady = 0x098671D4;        // bit 0: ya creado
+    constexpr DWORD CreateItemFunction = 0x007E19C0;   // ITEM* __thiscall (administrador, datos del item de 12 bytes)
+    constexpr DWORD DeleteItemFunction = 0x007E1D80;   // void __thiscall (administrador, ITEM*)
+    constexpr DWORD ItemTooltipFunction = 0x007E3CE0;  // void __thiscall (descripcion, x, y, ITEM*, 0, 0, 0): x, y el centro del item
+    constexpr DWORD ItemTypeFunction = 0x0058AA80;     // int __cdecl (datos del item): tipo
+    DWORD* const ItemAttributes = reinterpret_cast<DWORD*>(0x08128AC0); // por tipo 0x54 bytes: +0x26 ancho, +0x27 alto
+    // Imagenes que carga el inventario al empezar el juego.
+    constexpr int ImageWindowBack = 0x7A5A, ImageWindowTop = 0x7A7A, ImageWindowTopOther = 0x7A79, ImageWindowLeft = 0x7A7B,
+        ImageWindowRight = 0x7A7C, ImageWindowBottom = 0x7A7D;
+    constexpr int ImageBoots = 0x7A7E, ImageCap = 0x7A7F, ImageFairy = 0x7A80, ImageWing = 0x7A81, ImageWeaponLeft = 0x7A82,
+        ImageWeaponRight = 0x7A83, ImageUpper = 0x7A84, ImageGloves = 0x7A85, ImageLower = 0x7A86, ImageRing = 0x7A87,
+        ImageNecklace = 0x7A88, ImageMoney = 0x7A89, ImageExit = 0x7A8A;
+    constexpr int ImageCell = 0x7A6B, ImageTableTopLeft = 0x7A6C, ImageTableTopRight = 0x7A6D, ImageTableBottomLeft = 0x7A6E,
+        ImageTableBottomRight = 0x7A6F, ImageTableTop = 0x7A70, ImageTableBottom = 0x7A71, ImageTableLeft = 0x7A72,
+        ImageTableRight = 0x7A73;
+    constexpr int ImageButton = 0x7A5E, ImageButtonSmall = 0x7A5F, ImageButtonVerySmall = 0x7A61; // 3 estados uno debajo del otro
+    constexpr int ImageCheck = 0x7B69;                 // newui_option_check: sin marcar arriba, marcada abajo
 
     using DispatchType = int(__cdecl*)(int, BYTE*, int, int);
     using DrawType = void(__cdecl*)();
@@ -134,6 +176,22 @@ namespace
         char description[DescriptionLength + 1];
     };
 
+    // Un item de la bolsa (el inventario de 8x8 del espectro).
+    struct BagItem
+    {
+        int slot;   // lugar del servidor: 12 + fila * 8 + columna
+        int type;
+        int width;  // en casilleros
+        int height;
+        BYTE data[ItemDataLength];
+    };
+
+    struct SkillOption
+    {
+        int id;
+        char name[SkillNameLength + 1];
+    };
+
     struct Spectre
     {
         bool summoned;
@@ -145,6 +203,13 @@ namespace
         int percentages[StatCount];
         int victories; // 0 bloqueado, 1 desbloqueado, 2 a 9 evoluciones 1 a 8
         Item items[SlotCount];
+        BagItem bag[BagCells];
+        int bagCount;
+        int money;
+        bool helperReceived;
+        BYTE helper[HelperDataLength];  // lo que guardo el servidor
+        SkillOption skills[MaxSkills];
+        int skillCount;
     };
 
     const char* const KindName[KindCount] = { "Guerrero", "Mago", "Elfa", "Gladiador", "Lord", "Invocadora", "Peleador" };
@@ -161,12 +226,15 @@ namespace
     int g_suppressedKey = 0;                 // tecla que se borra de la tabla hasta que se suelte
     std::deque<std::string> g_pendingChat;
     bool g_open = false;
+    bool g_helperMode = false;       // la ventana de la izquierda muestra el helper en lugar de los datos
     bool g_mouseOver = false;
     bool g_received = false;
     int g_tab = 0;
     Spectre g_spectres[KindCount] = {};
     int g_edit[KindCount][StatCount] = {}; // porcentajes que el jugador esta cambiando
     bool g_editing[KindCount] = {};  // los cambio y todavia no los aplico
+    BYTE g_helperEdit[KindCount][HelperDataLength] = {}; // el helper que el jugador esta cambiando
+    bool g_helperEditing[KindCount] = {};
     DWORD g_marked[IdMask + 1] = {}; // GetTickCount de la ultima marca de espectro de cada objeto
 
     // El nombre largo de cada objeto (p. ej. "Invocadora Recuperada") y cuando llego.
@@ -178,12 +246,18 @@ namespace
 
     Title g_titles[IdMask + 1] = {};
     float g_alpha = 0.5f;            // [Espectros] Alpha
-    float g_left = 10.0f;            // [Espectros] Left, Top
-    float g_top = 40.0f;
-    float g_ox = 0.0f;               // esquina de la ventana que se dibuja (panel o historia)
+    float g_infoLeft = 70.0f;        // [Espectros] InfoLeft: la ventana del espectro (datos o helper)
+    float g_inventoryLeft = 260.0f;  // [Espectros] InventoryLeft: el inventario del espectro (a la izquierda del propio)
+    float g_windowTop = 0.0f;        // [Espectros] WindowTop
+    float g_ox = 0.0f;               // esquina de la ventana que se dibuja
     float g_oy = 0.0f;
     bool g_storyOpen = false;        // la historia del Guardian
     std::deque<std::string> g_story; // sus lineas, ya cortadas al ancho de la ventana
+
+    // El ITEM del juego del item bajo el mouse, para su descripcion: se crea con los datos del item y se borra cuando
+    // el mouse deja el item (asi nunca queda un ITEM guardado si el juego vacia su administrador de items).
+    BYTE* g_tooltipItem = nullptr;
+    BYTE g_tooltipData[ItemDataLength] = {};
 
     struct SavedAlpha
     {
@@ -194,9 +268,9 @@ namespace
     SavedAlpha g_savedAlpha[CharacterCount];
     int g_savedAlphaCount = 0;
 
-    // --- Ventana (en coordenadas de 640x480, relativas a la esquina de la ventana) ---
-    constexpr float PanelWidth = 200.0f;
-    constexpr float PanelHeight = 376.0f;
+    // --- Ventanas (en coordenadas de 640x480) ---
+    // Las dos ventanas tienen el tamano y el marco del inventario del juego (CNewUIMyInventory, 0x00836D70).
+    constexpr float FrameWidth = 190.0f, FrameHeight = 429.0f;
     constexpr float StoryWidth = 380.0f, StoryLineHeight = 13.0f, StoryLeft = (640.0f - StoryWidth) / 2, StoryTop = 70.0f;
     constexpr size_t StoryLineChars = 70;
 
@@ -208,56 +282,118 @@ namespace
         float height;
     };
 
-    // Casilleros de equipo: 0 arma, 1 escudo, 2 casco, 3 armadura, 4 pantalones, 5 guantes, 6 botas, 7 alas,
-    // 8 mascota, 9 colgante, 10 y 11 anillos.
-    constexpr float EquipTop = 90.0f;
+    // Casilleros de equipo, como el inventario del juego (0x008363C0): 0 arma, 1 escudo, 2 casco, 3 armadura,
+    // 4 pantalones, 5 guantes, 6 botas, 7 alas, 8 mascota, 9 colgante, 10 y 11 anillos. Con su imagen de fondo.
     const Rect SlotRect[SlotCount] = {
-        { 8, EquipTop + 46, 40, 62 },    // arma
-        { 152, EquipTop + 46, 40, 62 },  // escudo
-        { 80, EquipTop, 40, 40 },        // casco
-        { 72, EquipTop + 46, 56, 62 },   // armadura
-        { 80, EquipTop + 114, 40, 40 },  // pantalones
-        { 8, EquipTop + 114, 40, 40 },   // guantes
-        { 152, EquipTop + 114, 40, 40 }, // botas
-        { 136, EquipTop, 56, 40 },       // alas
-        { 8, EquipTop, 34, 34 },         // mascota
-        { 48, EquipTop + 8, 26, 26 },    // colgante
-        { 52, EquipTop + 124, 22, 22 },  // anillo
-        { 126, EquipTop + 124, 22, 22 }, // anillo
+        { 15, 87, 46, 66 },   // arma
+        { 135, 87, 46, 66 },  // escudo
+        { 75, 44, 46, 46 },   // casco
+        { 75, 87, 46, 66 },   // armadura
+        { 75, 150, 46, 46 },  // pantalones
+        { 15, 150, 46, 46 },  // guantes
+        { 135, 150, 46, 46 }, // botas
+        { 120, 44, 61, 46 },  // alas
+        { 15, 44, 46, 46 },   // mascota
+        { 54, 87, 28, 28 },   // colgante
+        { 54, 150, 28, 28 },  // anillo
+        { 114, 150, 28, 28 }, // anillo
+    };
+    const int SlotImage[SlotCount] = {
+        ImageWeaponLeft, ImageWeaponRight, ImageCap, ImageUpper, ImageLower, ImageGloves, ImageBoots, ImageWing,
+        ImageFairy, ImageNecklace, ImageRing, ImageRing,
     };
 
-    constexpr float TabTop = 20.0f, TabHeight = 14.0f, TabWidth = 44.0f, TabGap = 4.0f, TabsPerRow = 4;
-    constexpr float ActionTop = 70.0f, ActionHeight = 14.0f, ActionWidth = 70.0f;
-    constexpr float StatsTop = EquipTop + 162, StatRowHeight = 16.0f;
-    constexpr float SmallButton = 14.0f;
-    constexpr float MinusLeft = 104.0f, PlusLeft = 158.0f, PercentLeft = 120.0f, PercentWidth = 36.0f;
-    constexpr float ApplyLeft = 120.0f, ApplyWidth = 72.0f;
-    constexpr float HintTop = PanelHeight - 18.0f;
+    constexpr float GridLeft = 15.0f, GridTop = 200.0f, CellSize = 20.0f; // la grilla de 8x8, como la del inventario
+    constexpr int GridColumns = 8, GridRows = 8;
+    constexpr float MoneyLeft = 11.0f, MoneyTop = 364.0f, MoneyWidth = 170.0f, MoneyHeight = 26.0f;
+    constexpr float MoneyTextLeft = 50.0f, MoneyTextTop = 371.0f;
+    constexpr float BottomButtonTop = 391.0f; // los botones de abajo del inventario
     constexpr int PercentStep = 5;
 
-    enum Button
+    // Controles de las ventanas. Se arman en cada cuadro segun lo que muestran (BuildControls); el dibujo y el mouse
+    // usan la misma lista.
+    enum ControlId
     {
-        ButtonNone = -1,
-        ButtonTab = 0,         // + pestana
-        ButtonSummon = 10,
-        ButtonReset = 11,
-        ButtonSlot = 20,       // + casillero
-        ButtonMinus = 40,      // + estadistica
-        ButtonPlus = 50,       // + estadistica
-        ButtonApply = 60,
-        ButtonClose = 61,
-        ButtonStoryEnter = 70, // ventana de la historia
-        ButtonStoryClose = 71,
+        CtlNone = -1,
+        CtlTab = 0,            // + espectro
+        CtlSummon = 10,
+        CtlReset = 11,
+        CtlMinus = 20,         // + estadistica
+        CtlPlus = 30,          // + estadistica
+        CtlApply = 40,
+        CtlHelper = 41,
+        CtlInfoClose = 42,
+        CtlBasicPrev = 50,
+        CtlBasicNext = 51,
+        CtlSkillPrev = 52,     // + skill extra (0 o 1)
+        CtlSkillNext = 54,
+        CtlModePrev = 56,
+        CtlModeNext = 58,
+        CtlValueMinus = 60,
+        CtlValuePlus = 62,
+        CtlAttackers = 64,
+        CtlSupport = 66,
+        CtlLoot = 70,          // + bit del loot
+        CtlSave = 80,
+        CtlBack = 81,
+        CtlInventoryClose = 90,
+        CtlTakeAll = 91,
+        CtlMoney = 92,
+        CtlEquip = 100,        // + casillero de equipo
     };
 
-    // Dos filas: 4 pestanas arriba y 3 abajo.
-    Rect TabRect(int tab)
+    enum ControlKind
     {
-        const int row = tab / static_cast<int>(TabsPerRow);
-        const int column = tab % static_cast<int>(TabsPerRow);
-        const int inRow = row == 0 ? static_cast<int>(TabsPerRow) : KindCount - static_cast<int>(TabsPerRow);
-        const float tabs = inRow * TabWidth + (inRow - 1) * TabGap;
-        return { (PanelWidth - tabs) / 2 + column * (TabWidth + TabGap), TabTop + row * (TabHeight + 3), TabWidth, TabHeight };
+        KindButton,      // boton del juego (newui_btn_empty...) con texto
+        KindSmallButton, // boton chico (-, +, <, >)
+        KindExit,        // boton de cerrar del inventario
+        KindCheck,       // casilla de opcion, con su texto a la derecha
+        KindTabButton,         // pestana de espectro
+        KindArea,        // zona sin dibujo propio (casilleros, zen)
+    };
+
+    struct Control
+    {
+        int id;
+        ControlKind kind;
+        Rect rect; // absoluto, 640x480
+        const char* text;
+        bool enabled;
+        bool checked;
+    };
+
+    constexpr int MaxControls = 80;
+    Control g_controls[MaxControls];
+    int g_controlCount = 0;
+
+    bool Inside(const Rect& rect, float x, float y)
+    {
+        return x >= rect.left && x < rect.left + rect.width && y >= rect.top && y < rect.top + rect.height;
+    }
+
+    float MouseXf()
+    {
+        return static_cast<float>(*MouseX);
+    }
+
+    float MouseYf()
+    {
+        return static_cast<float>(*MouseY);
+    }
+
+    Rect InfoWindow()
+    {
+        return { g_infoLeft, g_windowTop, FrameWidth, FrameHeight };
+    }
+
+    Rect InventoryWindow()
+    {
+        return { g_inventoryLeft, g_windowTop, FrameWidth, FrameHeight };
+    }
+
+    bool MouseOverPanel()
+    {
+        return g_open && (Inside(InfoWindow(), MouseXf(), MouseYf()) || Inside(InventoryWindow(), MouseXf(), MouseYf()));
     }
 
     float StoryHeight()
@@ -265,83 +401,37 @@ namespace
         return 40.0f + g_story.size() * StoryLineHeight + 26.0f;
     }
 
+    enum StoryButton
+    {
+        StoryNone = -1,
+        StoryEnter = 0,
+        StoryClose = 1,
+    };
+
     Rect StoryButtonRect(int button)
     {
         const float top = StoryHeight() - 22.0f;
-        return button == ButtonStoryEnter
+        return button == StoryEnter
             ? Rect{ StoryWidth / 2 - 84, top, 80, 16 }
             : Rect{ StoryWidth / 2 + 4, top, 80, 16 };
     }
 
-    Rect ButtonRect(int button)
-    {
-        if (button >= ButtonTab && button < ButtonTab + KindCount)
-        {
-            return TabRect(button - ButtonTab);
-        }
-
-        if (button >= ButtonSlot && button < ButtonSlot + SlotCount)
-        {
-            return SlotRect[button - ButtonSlot];
-        }
-
-        if (button >= ButtonMinus && button < ButtonMinus + StatCount)
-        {
-            return { MinusLeft, StatsTop + (button - ButtonMinus) * StatRowHeight, SmallButton, SmallButton };
-        }
-
-        if (button >= ButtonPlus && button < ButtonPlus + StatCount)
-        {
-            return { PlusLeft, StatsTop + (button - ButtonPlus) * StatRowHeight, SmallButton, SmallButton };
-        }
-
-        switch (button)
-        {
-        case ButtonSummon: return { PanelWidth / 2 - ActionWidth - 4, ActionTop, ActionWidth, ActionHeight };
-        case ButtonReset: return { PanelWidth / 2 + 4, ActionTop, ActionWidth, ActionHeight };
-        case ButtonApply: return { ApplyLeft, StatsTop + StatCount * StatRowHeight + 2, ApplyWidth, SmallButton };
-        case ButtonClose: return { PanelWidth - 16, 4, 12, 12 };
-        default: return { 0, 0, 0, 0 };
-        }
-    }
-
-    bool Inside(const Rect& rect, float x, float y)
-    {
-        return x >= rect.left && x < rect.left + rect.width && y >= rect.top && y < rect.top + rect.height;
-    }
-
-    float LocalMouseX()
-    {
-        return static_cast<float>(*MouseX) - g_left;
-    }
-
-    float LocalMouseY()
-    {
-        return static_cast<float>(*MouseY) - g_top;
-    }
-
-    bool MouseOverPanel()
-    {
-        return g_open && Inside({ 0, 0, PanelWidth, PanelHeight }, LocalMouseX(), LocalMouseY());
-    }
-
     bool MouseOverStory()
     {
-        return g_storyOpen && Inside({ StoryLeft, StoryTop, StoryWidth, StoryHeight() }, static_cast<float>(*MouseX),
-            static_cast<float>(*MouseY));
+        return g_storyOpen && Inside({ StoryLeft, StoryTop, StoryWidth, StoryHeight() }, MouseXf(), MouseYf());
     }
 
-    // Boton de la historia bajo el mouse, o ButtonNone.
+    // Boton de la historia bajo el mouse, o StoryNone.
     int HitStoryButton()
     {
         if (!MouseOverStory())
         {
-            return ButtonNone;
+            return StoryNone;
         }
 
-        const float x = static_cast<float>(*MouseX) - StoryLeft;
-        const float y = static_cast<float>(*MouseY) - StoryTop;
-        for (int button : { ButtonStoryEnter, ButtonStoryClose })
+        const float x = MouseXf() - StoryLeft;
+        const float y = MouseYf() - StoryTop;
+        for (int button : { StoryEnter, StoryClose })
         {
             if (Inside(StoryButtonRect(button), x, y))
             {
@@ -349,7 +439,7 @@ namespace
             }
         }
 
-        return ButtonNone;
+        return StoryNone;
     }
 
     // Solo el lord reparte puntos en comando.
@@ -374,61 +464,243 @@ namespace
         return g_received && g_spectres[kind].victories == 0;
     }
 
-    bool IsEnabled(int button)
+    // --- Helper: los datos son los de SpectreHelperOptions del servidor ---
+    // [0..1] skill principal (0 automatica), [2..7] y [8..13] las dos skills extra (skill 2 bytes, modo 0 apagada /
+    // 1 cada N segundos / 2 con N monstruos, segundos, monstruos de 2 a 5, solo los que lo atacan), [14] loot (bits:
+    // todo, joyas, zen, excelentes, ancient, mejoras), [15] 1 si no buffea ni cura al grupo, [16] libre.
+    constexpr int HelperExtraOffset[2] = { 2, 8 };
+    constexpr int HelperLoot = 14, HelperNoSupport = 15;
+    constexpr int LootCount = 6;
+    const char* const LootName[LootCount] = { "Todo", "Joyas", "Zen", "Excelentes", "Ancient", "Mejoras" };
+
+    int ReadShort(const BYTE* data)
     {
-        const Spectre& spectre = g_spectres[g_tab];
-        if (button >= ButtonSlot && button < ButtonSlot + SlotCount)
-        {
-            return spectre.summoned && spectre.items[button - ButtonSlot].present;
-        }
-
-        if (button >= ButtonMinus && button < ButtonMinus + StatCount)
-        {
-            return spectre.summoned && button - ButtonMinus < StatsOf(g_tab) && g_edit[g_tab][button - ButtonMinus] >= PercentStep;
-        }
-
-        if (button >= ButtonPlus && button < ButtonPlus + StatCount)
-        {
-            return spectre.summoned && button - ButtonPlus < StatsOf(g_tab) && g_edit[g_tab][button - ButtonPlus] + PercentStep <= 100;
-        }
-
-        switch (button)
-        {
-        case ButtonSummon: return !IsLocked(g_tab);
-        case ButtonReset: return spectre.summoned;
-        case ButtonApply: return spectre.summoned && g_editing[g_tab] && EditTotal(g_tab) == 100;
-        default: return true;
-        }
+        return data[0] | (data[1] << 8);
     }
 
-    // Boton bajo el mouse (los que se dibujan en la pestana actual), o ButtonNone.
-    int HitButton()
+    void WriteShort(BYTE* data, int value)
     {
-        static const int Buttons[] = {
-            ButtonTab, ButtonTab + 1, ButtonTab + 2, ButtonTab + 3, ButtonTab + 4, ButtonTab + 5, ButtonTab + 6,
-            ButtonSummon, ButtonReset, ButtonSlot, ButtonSlot + 1,
-            ButtonSlot + 2, ButtonSlot + 3, ButtonSlot + 4, ButtonSlot + 5, ButtonSlot + 6, ButtonSlot + 7,
-            ButtonSlot + 8, ButtonSlot + 9, ButtonSlot + 10, ButtonSlot + 11, ButtonMinus, ButtonMinus + 1,
-            ButtonMinus + 2, ButtonMinus + 3, ButtonMinus + 4, ButtonPlus, ButtonPlus + 1, ButtonPlus + 2,
-            ButtonPlus + 3, ButtonPlus + 4, ButtonApply, ButtonClose,
-        };
+        data[0] = static_cast<BYTE>(value);
+        data[1] = static_cast<BYTE>(value >> 8);
+    }
 
-        if (!MouseOverPanel())
+    const char* SkillName(int kind, int id, const char* none)
+    {
+        if (id == 0)
         {
-            return ButtonNone;
+            return none;
         }
 
-        const float x = LocalMouseX();
-        const float y = LocalMouseY();
-        for (int button : Buttons)
+        const Spectre& spectre = g_spectres[kind];
+        for (int i = 0; i < spectre.skillCount; i++)
         {
-            if (Inside(ButtonRect(button), x, y))
+            if (spectre.skills[i].id == id)
             {
-                return button;
+                return spectre.skills[i].name;
             }
         }
 
-        return ButtonNone;
+        return "?";
+    }
+
+    // La skill anterior o siguiente de la lista (0 = automatica o ninguna, antes de la primera).
+    int CycleSkill(int kind, int id, int step)
+    {
+        const Spectre& spectre = g_spectres[kind];
+        const int count = spectre.skillCount + 1;
+        int index = 0;
+        for (int i = 0; i < spectre.skillCount; i++)
+        {
+            if (spectre.skills[i].id == id)
+            {
+                index = i + 1;
+            }
+        }
+
+        index = (index + step + count) % count;
+        return index == 0 ? 0 : spectre.skills[index - 1].id;
+    }
+
+    void AddControl(int id, ControlKind kind, const Rect& window, Rect rect, const char* text, bool enabled = true,
+        bool checked = false)
+    {
+        if (g_controlCount >= MaxControls)
+        {
+            return;
+        }
+
+        rect.left += window.left;
+        rect.top += window.top;
+        g_controls[g_controlCount++] = { id, kind, rect, text, enabled, checked };
+    }
+
+    // Textos del helper que dependen de la eleccion (el control guarda el puntero).
+    char g_selectorText[3][SkillNameLength + 8];
+    char g_modeText[2][32];
+    char g_valueText[2][24];
+
+    // Fila del helper: la skill principal arriba, despues las dos extra (skill, modo y valor).
+    constexpr float HelperBasicTop = 58.0f, HelperExtraTop = 100.0f, HelperExtraHeight = 76.0f;
+    constexpr float HelperSupportTop = 256.0f, HelperLootTop = 296.0f;
+
+    void BuildInfoControls(const Rect& window)
+    {
+        const Spectre& spectre = g_spectres[g_tab];
+        AddControl(CtlInfoClose, KindExit, window, { 13, BottomButtonTop, 36, 29 }, nullptr);
+        if (!g_helperMode)
+        {
+            for (int tab = 0; tab < KindCount; tab++)
+            {
+                const int row = tab / 4;
+                const int column = tab % 4;
+                const float left = row == 0 ? 22.0f + column * 37.0f : 40.5f + column * 37.0f;
+                AddControl(CtlTab + tab, KindTabButton, window, { left, 38.0f + row * 24.0f, 35, 21 }, KindTab[tab], true, tab == g_tab);
+            }
+
+            AddControl(CtlSummon, KindButton, window, { 26, 124, 64, 24 }, spectre.summoned ? "Retirar" : "Invocar", !IsLocked(g_tab));
+            AddControl(CtlReset, KindButton, window, { 100, 124, 64, 24 }, "Reset", spectre.summoned);
+            if (spectre.summoned)
+            {
+                for (int stat = 0; stat < StatsOf(g_tab); stat++)
+                {
+                    const float top = 162.0f + stat * 20.0f;
+                    AddControl(CtlMinus + stat, KindSmallButton, window, { 104, top, 16, 16 }, "-", g_edit[g_tab][stat] >= PercentStep);
+                    AddControl(CtlPlus + stat, KindSmallButton, window, { 150, top, 16, 16 }, "+", g_edit[g_tab][stat] + PercentStep <= 100);
+                }
+
+                AddControl(CtlApply, KindButton, window, { 100, 264, 64, 24 }, "Aplicar", g_editing[g_tab] && EditTotal(g_tab) == 100);
+                AddControl(CtlHelper, KindButton, window, { 41, 320, 108, 29 }, "Helper", spectre.helperReceived);
+            }
+
+            return;
+        }
+
+        // El helper del espectro de la pestana.
+        const BYTE* edit = g_helperEdit[g_tab];
+        sprintf_s(g_selectorText[0], "%s", SkillName(g_tab, ReadShort(edit), "Automatica"));
+        AddControl(CtlBasicPrev, KindSmallButton, window, { 24, HelperBasicTop, 16, 16 }, "<");
+        AddControl(CtlBasicNext, KindSmallButton, window, { 150, HelperBasicTop, 16, 16 }, ">");
+        for (int extra = 0; extra < 2; extra++)
+        {
+            const BYTE* slot = edit + HelperExtraOffset[extra];
+            const float top = HelperExtraTop + extra * HelperExtraHeight;
+            const int mode = slot[2];
+            const bool hasSkill = ReadShort(slot) != 0;
+            sprintf_s(g_selectorText[1 + extra], "%s", SkillName(g_tab, ReadShort(slot), "Ninguna"));
+            sprintf_s(g_modeText[extra], "%s", !hasSkill ? "-" : mode == 1 ? "Cada tantos segundos" : mode == 2 ? "Con monstruos cerca" : "Apagada");
+            AddControl(CtlSkillPrev + extra, KindSmallButton, window, { 24, top, 16, 16 }, "<");
+            AddControl(CtlSkillNext + extra, KindSmallButton, window, { 150, top, 16, 16 }, ">");
+            AddControl(CtlModePrev + extra, KindSmallButton, window, { 24, top + 19, 16, 16 }, "<", hasSkill);
+            AddControl(CtlModeNext + extra, KindSmallButton, window, { 150, top + 19, 16, 16 }, ">", hasSkill);
+            g_valueText[extra][0] = 0;
+            if (hasSkill && mode == 1)
+            {
+                sprintf_s(g_valueText[extra], "%d segundos", slot[3]);
+                AddControl(CtlValueMinus + extra, KindSmallButton, window, { 24, top + 38, 16, 16 }, "-", slot[3] > 1);
+                AddControl(CtlValuePlus + extra, KindSmallButton, window, { 150, top + 38, 16, 16 }, "+", slot[3] < 60);
+            }
+            else if (hasSkill && mode == 2)
+            {
+                sprintf_s(g_valueText[extra], "%d o mas", slot[4]);
+                AddControl(CtlValueMinus + extra, KindSmallButton, window, { 24, top + 38, 16, 16 }, "-", slot[4] > 2);
+                AddControl(CtlValuePlus + extra, KindSmallButton, window, { 96, top + 38, 16, 16 }, "+", slot[4] < 5);
+                AddControl(CtlAttackers + extra, KindCheck, window, { 116, top + 38, 15, 15 }, "Atacan", true, slot[5] != 0);
+            }
+        }
+
+        AddControl(CtlSupport, KindCheck, window, { 24, HelperSupportTop, 15, 15 }, "Buffear y curar al grupo", true,
+            edit[HelperNoSupport] == 0);
+        const bool all = (edit[HelperLoot] & 1) != 0;
+        for (int bit = 0; bit < LootCount; bit++)
+        {
+            const float left = bit % 2 == 0 ? 24.0f : 98.0f;
+            const float top = HelperLootTop + (bit / 2) * 19.0f;
+            AddControl(CtlLoot + bit, KindCheck, window, { left, top, 15, 15 }, LootName[bit], bit == 0 || !all,
+                (edit[HelperLoot] & (1 << bit)) != 0);
+        }
+
+        AddControl(CtlSave, KindButton, window, { 54, BottomButtonTop + 2, 64, 24 }, "Guardar", g_helperEditing[g_tab]);
+        AddControl(CtlBack, KindButton, window, { 120, BottomButtonTop + 2, 50, 24 }, "Volver");
+    }
+
+    void BuildInventoryControls(const Rect& window)
+    {
+        const Spectre& spectre = g_spectres[g_tab];
+        AddControl(CtlInventoryClose, KindExit, window, { 13, BottomButtonTop, 36, 29 }, nullptr);
+        AddControl(CtlTakeAll, KindButton, window, { 56, BottomButtonTop + 2, 76, 24 }, "Sacar todo", spectre.summoned && spectre.bagCount > 0);
+        AddControl(CtlMoney, KindArea, window, { MoneyLeft, MoneyTop, MoneyWidth, MoneyHeight }, nullptr, spectre.summoned && spectre.money > 0);
+        for (int slot = 0; slot < SlotCount; slot++)
+        {
+            AddControl(CtlEquip + slot, KindArea, window, SlotRect[slot], nullptr, spectre.summoned && spectre.items[slot].present);
+        }
+    }
+
+    void BuildControls()
+    {
+        g_controlCount = 0;
+        BuildInfoControls(InfoWindow());
+        BuildInventoryControls(InventoryWindow());
+    }
+
+    // Control bajo el mouse, o CtlNone.
+    int HitControl()
+    {
+        if (!MouseOverPanel())
+        {
+            return CtlNone;
+        }
+
+        for (int i = 0; i < g_controlCount; i++)
+        {
+            if (Inside(g_controls[i].rect, MouseXf(), MouseYf()))
+            {
+                return g_controls[i].id;
+            }
+        }
+
+        return CtlNone;
+    }
+
+    const Control* FindControl(int id)
+    {
+        for (int i = 0; i < g_controlCount; i++)
+        {
+            if (g_controls[i].id == id)
+            {
+                return &g_controls[i];
+            }
+        }
+
+        return nullptr;
+    }
+
+    Rect BagItemRect(const BagItem& item)
+    {
+        const Rect window = InventoryWindow();
+        const int column = (item.slot - SlotCount) % GridColumns;
+        const int row = (item.slot - SlotCount) / GridColumns;
+        return { window.left + GridLeft + column * CellSize, window.top + GridTop + row * CellSize,
+            item.width * CellSize, item.height * CellSize };
+    }
+
+    // Indice del item de la bolsa bajo el mouse, o -1.
+    int HitBagItem()
+    {
+        const Spectre& spectre = g_spectres[g_tab];
+        if (!g_open || !spectre.summoned)
+        {
+            return -1;
+        }
+
+        for (int i = 0; i < spectre.bagCount; i++)
+        {
+            if (Inside(BagItemRect(spectre.bag[i]), MouseXf(), MouseYf()))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     // --- Chat ---
@@ -448,13 +720,20 @@ namespace
         }
     }
 
+    void ReleaseTooltipItem();
+
     void SetOpen(bool open)
     {
         g_open = open;
+        g_helperMode = false;
         g_mouseOver = MouseOverPanel();
         if (open)
         {
             QueueChat("/espectro panel");
+        }
+        else
+        {
+            ReleaseTooltipItem();
         }
     }
 
@@ -462,11 +741,6 @@ namespace
     int ReadInt(const BYTE* data)
     {
         return data[0] | (data[1] << 8) | (data[2] << 16) | (data[3] << 24);
-    }
-
-    int ReadShort(const BYTE* data)
-    {
-        return data[0] | (data[1] << 8);
     }
 
     void ReadEntry(const BYTE* entry)
@@ -506,6 +780,90 @@ namespace
         if (!g_editing[kind])
         {
             memcpy(g_edit[kind], spectre.percentages, sizeof(g_edit[kind]));
+        }
+
+        if (!spectre.summoned)
+        {
+            spectre.bagCount = 0;
+            spectre.money = 0;
+            spectre.helperReceived = false;
+            spectre.skillCount = 0;
+        }
+    }
+
+    // Tamano en casilleros de un tipo de item, de la tabla de items del juego.
+    void ItemSize(int type, int& width, int& height)
+    {
+        width = 1;
+        height = 1;
+        const DWORD table = *ItemAttributes;
+        if (table != 0 && type >= 0)
+        {
+            const BYTE* attribute = reinterpret_cast<const BYTE*>(table + type * 0x54);
+            width = attribute[0x26] > 0 ? attribute[0x26] : 1;
+            height = attribute[0x27] > 0 ? attribute[0x27] : 1;
+        }
+    }
+
+    // C2 [largo] FD 06 [clase] [zen, 4 bytes] [cantidad] y por item [lugar] [datos, 12 bytes].
+    void ReadBag(const BYTE* packet, int size)
+    {
+        if (size < BagHeaderLength || packet[5] >= KindCount)
+        {
+            return;
+        }
+
+        Spectre& spectre = g_spectres[packet[5]];
+        spectre.money = ReadInt(packet + 6);
+        spectre.bagCount = 0;
+        const int count = packet[10];
+        for (int i = 0; i < count && spectre.bagCount < BagCells; i++)
+        {
+            const BYTE* data = packet + BagHeaderLength + i * BagItemLength;
+            if (data + BagItemLength > packet + size || data[0] < SlotCount || data[0] >= SlotCount + BagCells)
+            {
+                break;
+            }
+
+            BagItem& item = spectre.bag[spectre.bagCount++];
+            item.slot = data[0];
+            memcpy(item.data, data + 1, ItemDataLength);
+            item.type = reinterpret_cast<int(__cdecl*)(const BYTE*)>(ItemTypeFunction)(item.data);
+            ItemSize(item.type, item.width, item.height);
+        }
+    }
+
+    // C2 [largo] FD 07 [clase] [helper, 17 bytes] [cantidad] y por skill [numero, 2 bytes] [nombre, 24 bytes].
+    void ReadHelper(const BYTE* packet, int size)
+    {
+        if (size < HelperHeaderLength || packet[5] >= KindCount)
+        {
+            return;
+        }
+
+        const int kind = packet[5];
+        Spectre& spectre = g_spectres[kind];
+        memcpy(spectre.helper, packet + 6, HelperDataLength);
+        spectre.skillCount = 0;
+        const int count = packet[6 + HelperDataLength];
+        for (int i = 0; i < count && spectre.skillCount < MaxSkills; i++)
+        {
+            const BYTE* data = packet + HelperHeaderLength + i * HelperSkillLength;
+            if (data + HelperSkillLength > packet + size)
+            {
+                break;
+            }
+
+            SkillOption& skill = spectre.skills[spectre.skillCount++];
+            skill.id = ReadShort(data);
+            memcpy(skill.name, data + 2, SkillNameLength);
+            skill.name[SkillNameLength] = '\0';
+        }
+
+        spectre.helperReceived = true;
+        if (!g_helperEditing[kind])
+        {
+            memcpy(g_helperEdit[kind], spectre.helper, HelperDataLength);
         }
     }
 
@@ -583,6 +941,18 @@ namespace
         if (packet[0] == 0xC2 && size >= 5 && packet[4] == SubCodeStory)
         {
             ReadStory(packet + 5, size - 5);
+            return;
+        }
+
+        if (packet[0] == 0xC2 && size >= 5 && packet[4] == SubCodeBag)
+        {
+            ReadBag(packet, size);
+            return;
+        }
+
+        if (packet[0] == 0xC2 && size >= 5 && packet[4] == SubCodeHelper)
+        {
+            ReadHelper(packet, size);
             return;
         }
 
@@ -694,45 +1064,117 @@ namespace
     }
 
     // --- Mouse y teclado ---
-    void Click(int button)
+    void SendHelper()
     {
-        if (button == ButtonNone || !IsEnabled(button))
+        char text[96];
+        int length = sprintf_s(text, "/espectro h %s ", KindCommand[g_tab]);
+        for (int i = 0; i < HelperDataLength; i++)
+        {
+            length += sprintf_s(text + length, sizeof(text) - length, "%02X", g_helperEdit[g_tab][i]);
+        }
+
+        QueueChat(text);
+        g_helperEditing[g_tab] = false;
+    }
+
+    void ClickHelper(int id)
+    {
+        BYTE* edit = g_helperEdit[g_tab];
+        if (id == CtlBasicPrev || id == CtlBasicNext)
+        {
+            WriteShort(edit, CycleSkill(g_tab, ReadShort(edit), id == CtlBasicNext ? 1 : -1));
+        }
+        else if (id >= CtlSkillPrev && id < CtlSkillPrev + 4)
+        {
+            // Prev 52, 53 y Next 54, 55
+            const bool next = id >= CtlSkillNext;
+            BYTE* slot = edit + HelperExtraOffset[id - (next ? CtlSkillNext : CtlSkillPrev)];
+            WriteShort(slot, CycleSkill(g_tab, ReadShort(slot), next ? 1 : -1));
+            if (ReadShort(slot) == 0)
+            {
+                slot[2] = 0;
+            }
+            else if (slot[2] == 0)
+            {
+                slot[2] = 1; // una skill elegida empieza usandose por tiempo
+            }
+        }
+        else if (id >= CtlModePrev && id < CtlModePrev + 4)
+        {
+            const bool next = id >= CtlModeNext;
+            BYTE* slot = edit + HelperExtraOffset[id - (next ? CtlModeNext : CtlModePrev)];
+            slot[2] = static_cast<BYTE>((slot[2] + (next ? 1 : 2)) % 3);
+        }
+        else if (id >= CtlValueMinus && id < CtlValueMinus + 4)
+        {
+            const bool plus = id >= CtlValuePlus;
+            BYTE* slot = edit + HelperExtraOffset[id - (plus ? CtlValuePlus : CtlValueMinus)];
+            BYTE& value = slot[2] == 1 ? slot[3] : slot[4];
+            const int step = slot[2] == 1 && value >= 10 ? 5 : 1;
+            value = static_cast<BYTE>(plus ? value + step : value - step);
+        }
+        else if (id == CtlAttackers || id == CtlAttackers + 1)
+        {
+            BYTE* slot = edit + HelperExtraOffset[id - CtlAttackers];
+            slot[5] = slot[5] != 0 ? 0 : 1;
+        }
+        else if (id == CtlSupport)
+        {
+            edit[HelperNoSupport] = edit[HelperNoSupport] != 0 ? 0 : 1;
+        }
+        else if (id >= CtlLoot && id < CtlLoot + LootCount)
+        {
+            edit[HelperLoot] ^= static_cast<BYTE>(1 << (id - CtlLoot));
+        }
+        else
+        {
+            return;
+        }
+
+        g_helperEditing[g_tab] = memcmp(edit, g_spectres[g_tab].helper, HelperDataLength) != 0;
+    }
+
+    void Click(int id)
+    {
+        const Control* control = FindControl(id);
+        if (control == nullptr || !control->enabled)
         {
             return;
         }
 
         char text[96];
         const char* kind = KindCommand[g_tab];
-        if (button >= ButtonTab && button < ButtonTab + KindCount)
+        if (id >= CtlTab && id < CtlTab + KindCount)
         {
-            g_tab = button - ButtonTab;
+            g_tab = id - CtlTab;
+            ReleaseTooltipItem();
         }
-        else if (button >= ButtonSlot && button < ButtonSlot + SlotCount)
+        else if (id >= CtlEquip && id < CtlEquip + SlotCount)
         {
-            sprintf_s(text, "/espectro quitar %s %d", kind, button - ButtonSlot);
+            sprintf_s(text, "/espectro quitar %s %d", kind, id - CtlEquip);
             QueueChat(text);
         }
-        else if (button >= ButtonMinus && button < ButtonMinus + StatCount)
+        else if (id >= CtlMinus && id < CtlMinus + StatCount)
         {
-            g_edit[g_tab][button - ButtonMinus] -= PercentStep;
+            g_edit[g_tab][id - CtlMinus] -= PercentStep;
             g_editing[g_tab] = true;
         }
-        else if (button >= ButtonPlus && button < ButtonPlus + StatCount)
+        else if (id >= CtlPlus && id < CtlPlus + StatCount)
         {
-            g_edit[g_tab][button - ButtonPlus] += PercentStep;
+            g_edit[g_tab][id - CtlPlus] += PercentStep;
             g_editing[g_tab] = true;
         }
-        else if (button == ButtonSummon)
+        else if (id == CtlSummon)
         {
             sprintf_s(text, "/espectro %s", kind);
             QueueChat(text);
         }
-        else if (button == ButtonReset)
+        else if (id == CtlReset)
         {
             sprintf_s(text, "/espectro reset %s", kind);
             QueueChat(text);
         }
-        else if (button == ButtonApply)
+        else if (id == CtlApply)
         {
             const int* edit = g_edit[g_tab];
             if (g_tab == LordKind)
@@ -747,10 +1189,45 @@ namespace
             QueueChat(text);
             g_editing[g_tab] = false;
         }
-        else if (button == ButtonClose)
+        else if (id == CtlHelper)
+        {
+            g_helperMode = true;
+        }
+        else if (id == CtlBack)
+        {
+            g_helperMode = false;
+        }
+        else if (id == CtlSave)
+        {
+            SendHelper();
+        }
+        else if (id == CtlTakeAll)
+        {
+            sprintf_s(text, "/espectro sacar %s todo", kind);
+            QueueChat(text);
+        }
+        else if (id == CtlMoney)
+        {
+            sprintf_s(text, "/espectro zen %s", kind);
+            QueueChat(text);
+        }
+        else if (id == CtlInfoClose || id == CtlInventoryClose)
         {
             SetOpen(false);
         }
+        else
+        {
+            ClickHelper(id);
+        }
+    }
+
+    // Click sobre un item de la bolsa: el izquierdo lo pasa al inventario propio, el derecho se lo equipa al espectro.
+    void ClickBagItem(int index, bool right)
+    {
+        char text[64];
+        sprintf_s(text, right ? "/espectro usar %s %d" : "/espectro sacar %s %d", KindCommand[g_tab], g_spectres[g_tab].bag[index].slot);
+        QueueChat(text);
+        ReleaseTooltipItem();
     }
 
     int __fastcall MouseHook(BYTE* manager, void* unused)
@@ -764,12 +1241,12 @@ namespace
             if (reinterpret_cast<KeyStateType>(IsReleaseFunction)(VK_LBUTTON))
             {
                 const int button = HitStoryButton();
-                if (button == ButtonStoryEnter)
+                if (button == StoryEnter)
                 {
                     QueueChat("/espectro refugio");
                 }
 
-                if (button != ButtonNone)
+                if (button != StoryNone)
                 {
                     g_storyOpen = false;
                 }
@@ -784,11 +1261,23 @@ namespace
             return g_nextMouse(manager, unused);
         }
 
-        // El mouse es de esta ventana: ninguna otra lo tiene.
+        // El mouse es de estas ventanas: ninguna otra lo tiene.
         *reinterpret_cast<DWORD*>(manager + WindowManagerMouse) = 0;
-        if (reinterpret_cast<KeyStateType>(IsReleaseFunction)(VK_LBUTTON))
+        const bool left = reinterpret_cast<KeyStateType>(IsReleaseFunction)(VK_LBUTTON);
+        const bool right = reinterpret_cast<KeyStateType>(IsReleaseFunction)(VK_RBUTTON);
+        if (left || right)
         {
-            Click(HitButton());
+            BuildControls();
+            const int bagItem = HitBagItem();
+            if (bagItem >= 0)
+            {
+                ClickBagItem(bagItem, right);
+            }
+            else if (left)
+            {
+                Click(HitControl());
+            }
+
             g_mouseOver = MouseOverPanel();
         }
 
@@ -858,6 +1347,8 @@ namespace
         keyStates[g_suppressedKey] = KeyUp;
     }
 
+    // Click derecho sobre un item del inventario propio con la ventana abierta: se lo da al espectro de la pestana
+    // (lo equipa si puede, si no lo guarda en su bolsa).
     bool RightClickHook(int inventorySlot)
     {
         if (!g_open)
@@ -871,7 +1362,7 @@ namespace
         }
 
         char text[64];
-        sprintf_s(text, "/espectro equipar %s %d", KindCommand[g_tab], inventorySlot);
+        sprintf_s(text, "/espectro dar %s %d", KindCommand[g_tab], inventorySlot);
         QueueChat(text);
         return true;
     }
@@ -912,67 +1403,246 @@ namespace
         glEnd();
     }
 
-    void DrawButton(int button, int hover, bool selected)
+    DWORD Color(BYTE red, BYTE green, BYTE blue)
     {
-        const Rect rect = ButtonRect(button);
-        const bool enabled = IsEnabled(button);
-        if (selected || (enabled && button == hover))
-        {
-            Fill(rect, 0.45f, 0.32f, 0.12f, 0.95f);
-        }
-        else
-        {
-            Fill(rect, 0.12f, 0.09f, 0.05f, enabled ? 0.95f : 0.6f);
-        }
-
-        Outline(rect, 0.6f, 0.5f, 0.3f, enabled ? 0.9f : 0.35f);
+        return red | (green << 8) | (blue << 16) | 0xFF000000;
     }
 
-    void DrawShapes(int hover)
+    void Text(const char* text, float left, float top, float width, int sort, DWORD color, bool bold)
     {
-        glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT);
-        glDisable(GL_TEXTURE_2D);
-        glDisable(GL_DEPTH_TEST);
-        glDisable(GL_ALPHA_TEST);
-        glDisable(GL_CULL_FACE);
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glLineWidth(1.0f);
-        const Rect panel = { 0, 0, PanelWidth, PanelHeight };
-        Fill(panel, 0.0f, 0.0f, 0.0f, 0.85f);
-        Outline(panel, 0.8f, 0.65f, 0.35f, 0.9f);
-        for (int tab = 0; tab < KindCount; tab++)
+        BYTE* const renderer = *reinterpret_cast<BYTE**>(RenderText + 4);
+        *reinterpret_cast<DWORD*>(renderer + 0x10) = color;
+        *reinterpret_cast<DWORD*>(renderer + 0x14) = 0; // sin fondo
+        reinterpret_cast<SetFontType>(SetFontFunction)(RenderText, nullptr, bold ? *BoldFont : *NormalFont);
+        reinterpret_cast<RenderTextType>(RenderTextFunction)(RenderText, nullptr, static_cast<int>(g_ox + left),
+            static_cast<int>(g_oy + top), text, static_cast<int>(width), 0, sort, nullptr);
+    }
+
+    // --- Imagenes del juego (en coordenadas absolutas de 640x480) ---
+    void Image(int image, float x, float y, float width, float height)
+    {
+        reinterpret_cast<void(__cdecl*)(int, float, float, float, float)>(RenderImageFunction)(image, x, y, width, height);
+    }
+
+    // Tamano de una imagen cargada, o false si no esta.
+    bool BitmapSize(int image, float& width, float& height)
+    {
+        const BYTE* bitmap = reinterpret_cast<const BYTE*(__thiscall*)(DWORD, int)>(GetBitmapFunction)(BitmapsObject, image);
+        if (bitmap == nullptr)
         {
-            DrawButton(ButtonTab + tab, hover, tab == g_tab);
+            return false;
         }
 
-        DrawButton(ButtonClose, hover, false);
-        DrawButton(ButtonSummon, hover, false);
-        DrawButton(ButtonReset, hover, false);
+        width = *reinterpret_cast<const float*>(bitmap + 0x104);
+        height = *reinterpret_cast<const float*>(bitmap + 0x108);
+        return width > 0 && height > 0;
+    }
+
+    // Una parte de una imagen (en pixeles de la imagen), estirada al rectangulo.
+    bool ImagePart(int image, const Rect& rect, float sourceTop, float sourceHeight)
+    {
+        float width;
+        float height;
+        if (!BitmapSize(image, width, height))
+        {
+            return false;
+        }
+
+        reinterpret_cast<void(__cdecl*)(int, float, float, float, float, float, float, float, float, int, int, float)>(
+            RenderBitmapFunction)(image, rect.left, rect.top, rect.width, rect.height, 0.5f / width,
+            (sourceTop + 0.5f) / height, (width - 1.0f) / width, (sourceHeight - 1.0f) / height, 1, 1, 0.0f);
+        return true;
+    }
+
+    void ColorRect(const Rect& rect, float r, float g, float b, float a)
+    {
+        glColor4f(r, g, b, a);
+        reinterpret_cast<void(__cdecl*)(float, float, float, float, float, float)>(RenderColorFunction)(
+            rect.left, rect.top, rect.width, rect.height, 0.0f, 0.0f);
+        reinterpret_cast<void(__cdecl*)()>(EndRenderColorFunction)();
+        glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    }
+
+    // El marco de una ventana como el inventario (0x00836D70).
+    void DrawFrame(const Rect& window, bool inventory)
+    {
+        Image(ImageWindowBack, window.left, window.top, FrameWidth, FrameHeight);
+        Image(inventory ? ImageWindowTop : ImageWindowTopOther, window.left, window.top, FrameWidth, 64);
+        Image(ImageWindowLeft, window.left, window.top + 64, 21, 320);
+        Image(ImageWindowRight, window.left + FrameWidth - 21, window.top + 64, 21, 320);
+        Image(ImageWindowBottom, window.left, window.top + 384, FrameWidth, 45);
+    }
+
+    // La grilla de 8x8 como la del inventario (CNewUIInventoryCtrl, 0x007DB0E0): el marco, las celdas y el tono de las
+    // ocupadas.
+    void DrawGrid(const Rect& window)
+    {
         const Spectre& spectre = g_spectres[g_tab];
+        const float x = window.left + GridLeft;
+        const float y = window.top + GridTop;
+        const float width = GridColumns * CellSize;
+        const float height = GridRows * CellSize;
+        bool used[BagCells] = {};
+        for (int i = 0; spectre.summoned && i < spectre.bagCount; i++)
+        {
+            const BagItem& item = spectre.bag[i];
+            const int column = (item.slot - SlotCount) % GridColumns;
+            const int row = (item.slot - SlotCount) / GridColumns;
+            for (int r = row; r < row + item.height && r < GridRows; r++)
+            {
+                for (int c = column; c < column + item.width && c < GridColumns; c++)
+                {
+                    used[r * GridColumns + c] = true;
+                }
+            }
+        }
+
+        for (int row = 0; row < GridRows; row++)
+        {
+            for (int column = 0; column < GridColumns; column++)
+            {
+                const float cellX = x + column * CellSize;
+                const float cellY = y + row * CellSize;
+                if (used[row * GridColumns + column])
+                {
+                    ColorRect({ cellX, cellY, CellSize, CellSize }, 0.3f, 0.5f, 0.5f, 0.6f);
+                }
+
+                Image(ImageCell, cellX, cellY, 21, 21);
+            }
+        }
+
+        Image(ImageTableTopLeft, x - 4, y - 3, 14, 14);
+        Image(ImageTableTopRight, x - 9 + width, y - 3, 14, 14);
+        Image(ImageTableBottomLeft, x - 4, y - 8 + height, 14, 14);
+        Image(ImageTableBottomRight, x - 9 + width, y - 8 + height, 14, 14);
+        for (float i = x + 10; i < x - 9 + width; i++)
+        {
+            Image(ImageTableTop, i, y - 3, 1, 14);
+            Image(ImageTableBottom, i, y - 8 + height, 1, 14);
+        }
+
+        for (float i = y + 11; i < y - 8 + height; i++)
+        {
+            Image(ImageTableLeft, x - 4, i, 14, 1);
+            Image(ImageTableRight, x - 9 + width, i, 14, 1);
+        }
+    }
+
+    // Estado de un boton: 0 normal, 1 con el mouse, 2 apretado.
+    int ButtonState(const Control& control, int hover)
+    {
+        if (!control.enabled || control.id != hover)
+        {
+            return 0;
+        }
+
+        return (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0 ? 2 : 1;
+    }
+
+    void DrawControlImages(const Control& control, int hover)
+    {
+        const int state = ButtonState(control, hover);
+        switch (control.kind)
+        {
+        case KindButton:
+        case KindTabButton:
+        {
+            const int image = control.kind == KindTabButton ? ImageButtonVerySmall
+                : control.rect.width >= 100 ? ImageButton : ImageButtonSmall;
+            const float stateHeight = image == ImageButtonVerySmall ? 23.0f : 29.0f;
+            const int shown = control.kind == KindTabButton && control.checked ? 2 : state;
+            if (!ImagePart(image, control.rect, shown * stateHeight, stateHeight))
+            {
+                ColorRect(control.rect, 0.2f, 0.15f, 0.1f, 0.9f);
+            }
+
+            if (!control.enabled)
+            {
+                ColorRect(control.rect, 0.0f, 0.0f, 0.0f, 0.45f);
+            }
+
+            break;
+        }
+        case KindSmallButton:
+            if (!ImagePart(ImageButtonVerySmall, control.rect, state * 23.0f, 23.0f))
+            {
+                ColorRect(control.rect, 0.2f, 0.15f, 0.1f, 0.9f);
+            }
+
+            if (!control.enabled)
+            {
+                ColorRect(control.rect, 0.0f, 0.0f, 0.0f, 0.45f);
+            }
+
+            break;
+        case KindExit:
+            ImagePart(ImageExit, control.rect, state == 2 ? 29.0f : 0.0f, 29.0f);
+            break;
+        case KindCheck:
+            if (!ImagePart(ImageCheck, control.rect, control.checked ? 15.0f : 0.0f, 15.0f))
+            {
+                ColorRect(control.rect, 0.15f, 0.15f, 0.15f, 0.9f);
+                if (control.checked)
+                {
+                    ColorRect({ control.rect.left + 3, control.rect.top + 3, 9, 9 }, 1.0f, 0.8f, 0.1f, 1.0f);
+                }
+            }
+
+            if (!control.enabled)
+            {
+                ColorRect(control.rect, 0.0f, 0.0f, 0.0f, 0.5f);
+            }
+
+            break;
+        case KindArea:
+            break;
+        }
+    }
+
+    void DrawInventoryImages(const Rect& window, int hover)
+    {
+        const Spectre& spectre = g_spectres[g_tab];
+        DrawFrame(window, true);
         for (int slot = 0; slot < SlotCount; slot++)
         {
             const Rect& rect = SlotRect[slot];
-            const bool hovered = hover == ButtonSlot + slot && IsEnabled(hover);
-            Fill(rect, hovered ? 0.25f : 0.08f, hovered ? 0.18f : 0.07f, hovered ? 0.08f : 0.06f, 0.95f);
-            Outline(rect, 0.5f, 0.42f, 0.28f, spectre.summoned ? 0.8f : 0.35f);
+            Image(SlotImage[slot], window.left + rect.left, window.top + rect.top, rect.width, rect.height);
         }
 
-        if (spectre.summoned)
+        DrawGrid(window);
+        Image(ImageMoney, window.left + MoneyLeft, window.top + MoneyTop, MoneyWidth, MoneyHeight);
+
+        // El item bajo el mouse, resaltado como en el inventario.
+        if (hover >= CtlEquip && hover < CtlEquip + SlotCount && spectre.items[hover - CtlEquip].present)
         {
-            for (int stat = 0; stat < StatsOf(g_tab); stat++)
-            {
-                DrawButton(ButtonMinus + stat, hover, false);
-                DrawButton(ButtonPlus + stat, hover, false);
-            }
-
-            DrawButton(ButtonApply, hover, false);
+            const Rect& rect = SlotRect[hover - CtlEquip];
+            ColorRect({ window.left + rect.left + 1, window.top + rect.top, rect.width - 4, rect.height - 4 }, 0.9f, 0.1f, 0.1f, 0.4f);
         }
 
-        glPopAttrib();
+        const int bagItem = HitBagItem();
+        if (bagItem >= 0)
+        {
+            ColorRect(BagItemRect(spectre.bag[bagItem]), 0.9f, 0.1f, 0.1f, 0.4f);
+        }
     }
 
-    // Los items equipados, en 3D, como el item agarrado con el mouse (0x004D5C60).
+    void DrawImages(int hover)
+    {
+        reinterpret_cast<void(__cdecl*)(bool)>(EnableAlphaBlendFunction)(true);
+        glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        DrawFrame(InfoWindow(), false);
+        DrawInventoryImages(InventoryWindow(), hover);
+        for (int i = 0; i < g_controlCount; i++)
+        {
+            DrawControlImages(g_controls[i], hover);
+        }
+
+        glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        reinterpret_cast<void(__cdecl*)()>(DisableAlphaBlendFunction)();
+    }
+
+    // Los items, en 3D, como el item agarrado con el mouse (0x004D5C60).
     void DrawItems()
     {
         const Spectre& spectre = g_spectres[g_tab];
@@ -996,6 +1666,7 @@ namespace
         reinterpret_cast<void(__cdecl*)()>(EnableDepthTestFunction)();
         reinterpret_cast<void(__cdecl*)()>(EnableDepthMaskFunction)();
         glClear(GL_DEPTH_BUFFER_BIT);
+        const Rect window = InventoryWindow();
         for (int slot = 0; slot < SlotCount; slot++)
         {
             const Item& item = spectre.items[slot];
@@ -1004,9 +1675,18 @@ namespace
                 continue;
             }
 
+            // Como el inventario (0x00835280): un pixel a la derecha y 4 mas chico.
             const Rect& rect = SlotRect[slot];
-            reinterpret_cast<RenderItem3DType>(RenderItem3DFunction)(g_left + rect.left, g_top + rect.top, rect.width,
-                rect.height, item.type, item.data[1], item.data[3] & 0x3F, item.data[4], true);
+            reinterpret_cast<RenderItem3DType>(RenderItem3DFunction)(window.left + rect.left + 1, window.top + rect.top,
+                rect.width - 4, rect.height - 4, item.type, item.data[1], item.data[3] & 0x3F, item.data[4], false);
+        }
+
+        for (int i = 0; i < spectre.bagCount; i++)
+        {
+            const BagItem& item = spectre.bag[i];
+            const Rect rect = BagItemRect(item);
+            reinterpret_cast<RenderItem3DType>(RenderItem3DFunction)(rect.left, rect.top, rect.width, rect.height,
+                item.type, item.data[1], item.data[3] & 0x3F, item.data[4], false);
         }
 
         glMatrixMode(GL_PROJECTION);
@@ -1015,31 +1695,166 @@ namespace
         glPopMatrix();
         reinterpret_cast<void(__cdecl*)()>(CameraMatrixFunction)();
         glLoadMatrixf(modelView);
+        reinterpret_cast<void(__cdecl*)()>(DisableDepthTestFunction)();
     }
 
-    DWORD Color(BYTE red, BYTE green, BYTE blue)
+    void FormatMoney(int money, char* text, size_t size)
     {
-        return red | (green << 8) | (blue << 16) | 0xFF000000;
+        char digits[16];
+        sprintf_s(digits, "%d", money);
+        const int length = static_cast<int>(strlen(digits));
+        size_t out = 0;
+        for (int i = 0; i < length && out + 2 < size; i++)
+        {
+            if (i > 0 && (length - i) % 3 == 0)
+            {
+                text[out++] = ',';
+            }
+
+            text[out++] = digits[i];
+        }
+
+        text[out] = 0;
     }
 
-    void Text(const char* text, float left, float top, float width, int sort, DWORD color, bool bold)
+    // El color del zen, como el inventario (0x005C1130).
+    DWORD MoneyColor(int money)
     {
-        BYTE* const renderer = *reinterpret_cast<BYTE**>(RenderText + 4);
-        *reinterpret_cast<DWORD*>(renderer + 0x10) = color;
-        *reinterpret_cast<DWORD*>(renderer + 0x14) = 0; // sin fondo
-        reinterpret_cast<SetFontType>(SetFontFunction)(RenderText, nullptr, bold ? *BoldFont : *NormalFont);
-        reinterpret_cast<RenderTextType>(RenderTextFunction)(RenderText, nullptr, static_cast<int>(g_ox + left),
-            static_cast<int>(g_oy + top), text, static_cast<int>(width), 0, sort, nullptr);
+        return money >= 10000000 ? Color(255, 0, 0)
+            : money >= 1000000 ? Color(255, 150, 0)
+            : money >= 100000 ? Color(0, 201, 24)
+            : Color(255, 220, 150);
     }
 
-    void ButtonText(int button, const char* text, int hover)
+    void DrawControlText(const Control& control, int hover)
     {
-        const Rect rect = ButtonRect(button);
-        const bool enabled = IsEnabled(button);
-        const DWORD color = !enabled ? Color(110, 100, 90)
-            : button == hover ? Color(255, 240, 200)
-            : Color(230, 210, 170);
-        Text(text, rect.left, rect.top + 1, rect.width, SortCenter, color, false);
+        if (control.text == nullptr)
+        {
+            return;
+        }
+
+        const DWORD color = !control.enabled ? Color(120, 110, 100)
+            : control.kind == KindTabButton && control.checked ? Color(255, 204, 26)
+            : control.id == hover ? Color(255, 255, 255)
+            : Color(220, 220, 220);
+        if (control.kind == KindCheck)
+        {
+            Text(control.text, control.rect.left + control.rect.width + 4, control.rect.top + 2, 120, SortLeft, color, false);
+            return;
+        }
+
+        const float top = control.rect.top + (control.rect.height - 12.0f) / 2.0f + (ButtonState(control, hover) == 2 ? 1.0f : 0.0f);
+        Text(control.text, control.rect.left, top, control.rect.width, SortCenter, color, control.kind == KindTabButton && control.checked);
+    }
+
+    void DrawInfoTexts(const Rect& window)
+    {
+        const Spectre& spectre = g_spectres[g_tab];
+        const DWORD gold = Color(255, 204, 26);
+        const DWORD white = Color(230, 230, 230);
+        const DWORD gray = Color(150, 140, 130);
+        char text[96];
+        g_ox = window.left;
+        g_oy = window.top;
+        if (g_helperMode)
+        {
+            sprintf_s(text, "Helper de %s", spectre.summoned ? spectre.name : KindName[g_tab]);
+            Text(text, 0, 12, FrameWidth, SortCenter, white, true);
+            Text("Skill principal", 24, HelperBasicTop - 14, 150, SortLeft, gold, false);
+            Text(g_selectorText[0], 40, HelperBasicTop + 2, 110, SortCenter, white, false);
+            for (int extra = 0; extra < 2; extra++)
+            {
+                const float top = HelperExtraTop + extra * HelperExtraHeight;
+                sprintf_s(text, "Skill extra %d", extra + 1);
+                Text(text, 24, top - 14, 150, SortLeft, gold, false);
+                Text(g_selectorText[1 + extra], 40, top + 2, 110, SortCenter, white, false);
+                Text(g_modeText[extra], 40, top + 21, 110, SortCenter, white, false);
+                if (g_valueText[extra][0] != 0)
+                {
+                    const BYTE mode = g_helperEdit[g_tab][HelperExtraOffset[extra] + 2];
+                    Text(g_valueText[extra], 40, top + 40, mode == 1 ? 110.0f : 56.0f, SortCenter, white, false);
+                }
+            }
+
+            Text("Lootear (a su bolsa)", 24, HelperLootTop - 16, 150, SortLeft, gold, false);
+            if (g_helperEditing[g_tab])
+            {
+                Text("Hay cambios sin guardar", 0, BottomButtonTop - 16, FrameWidth, SortCenter, Color(255, 120, 120), false);
+            }
+
+            return;
+        }
+
+        Text("Espectros", 0, 12, FrameWidth, SortCenter, white, true);
+        constexpr float InfoTop = 90.0f;
+        if (!g_received)
+        {
+            Text("Esperando al servidor...", 0, InfoTop, FrameWidth, SortCenter, gray, false);
+        }
+        else if (IsLocked(g_tab))
+        {
+            sprintf_s(text, "%s: bloqueado", KindName[g_tab]);
+            Text(text, 0, InfoTop, FrameWidth, SortCenter, gray, true);
+            Text("Vencelo en el refugio", 0, InfoTop + 14, FrameWidth, SortCenter, gray, false);
+            Text("(Guardian en Lorencia)", 0, InfoTop + 26, FrameWidth, SortCenter, gray, false);
+        }
+        else if (spectre.summoned)
+        {
+            Text(spectre.name, 0, InfoTop, FrameWidth, SortCenter, gold, true);
+            sprintf_s(text, "Nivel %d  Resets %d  E%d", spectre.level, spectre.resets, spectre.victories - 1);
+            Text(text, 0, InfoTop + 14, FrameWidth, SortCenter, white, false);
+        }
+        else
+        {
+            sprintf_s(text, "%s: no invocado", KindName[g_tab]);
+            Text(text, 0, InfoTop, FrameWidth, SortCenter, gray, true);
+            sprintf_s(text, "Evolucion %d de %d", spectre.victories - 1, EvolutionCount);
+            Text(text, 0, InfoTop + 14, FrameWidth, SortCenter, gray, false);
+        }
+
+        if (!spectre.summoned)
+        {
+            return;
+        }
+
+        for (int stat = 0; stat < StatsOf(g_tab); stat++)
+        {
+            const float top = 162.0f + stat * 20.0f;
+            sprintf_s(text, "%s %d", StatName[stat], spectre.stats[stat]);
+            Text(text, 24, top + 2, 80, SortLeft, white, false);
+            sprintf_s(text, "%d%%", g_edit[g_tab][stat]);
+            Text(text, 120, top + 2, 30, SortCenter, g_edit[g_tab][stat] != spectre.percentages[stat] ? gold : white, false);
+        }
+
+        const int total = EditTotal(g_tab);
+        sprintf_s(text, "Total %d%%", total);
+        Text(text, 24, 270, 70, SortLeft, total == 100 ? white : Color(255, 90, 90), false);
+        if (spectre.points > 0)
+        {
+            sprintf_s(text, "Puntos sin usar: %d", spectre.points);
+            Text(text, 24, 294, 150, SortLeft, gray, false);
+        }
+
+        Text("Click derecho en tu inventario:", 0, 358, FrameWidth, SortCenter, gray, false);
+        Text("le das el item a tu espectro", 0, 370, FrameWidth, SortCenter, gray, false);
+    }
+
+    void DrawInventoryTexts(const Rect& window)
+    {
+        const Spectre& spectre = g_spectres[g_tab];
+        char text[64];
+        g_ox = window.left;
+        g_oy = window.top;
+        sprintf_s(text, "Inventario de %s", spectre.summoned ? spectre.name : KindName[g_tab]);
+        Text(text, 0, 12, FrameWidth, SortCenter, Color(255, 255, 255), true);
+        if (!spectre.summoned)
+        {
+            Text("Invoca al espectro para verlo", 0, GridTop + 74, FrameWidth, SortCenter, Color(200, 190, 180), false);
+            return;
+        }
+
+        FormatMoney(spectre.money, text, sizeof(text));
+        Text(text, MoneyTextLeft, MoneyTextTop, 0, SortLeft, MoneyColor(spectre.money), true);
     }
 
     void DrawTexts(int hover)
@@ -1054,87 +1869,83 @@ namespace
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
         const DWORD savedText = *reinterpret_cast<DWORD*>(renderer + 0x10);
         const DWORD savedBackground = *reinterpret_cast<DWORD*>(renderer + 0x14);
-        const DWORD gold = Color(255, 204, 26);
-        const DWORD white = Color(230, 230, 230);
-        const DWORD gray = Color(150, 140, 130);
-        const DWORD green = Color(120, 230, 120);
-        Text("Espectros", 0, 4, PanelWidth, SortCenter, gold, true);
-        ButtonText(ButtonClose, "x", hover);
-        for (int tab = 0; tab < KindCount; tab++)
+        DrawInfoTexts(InfoWindow());
+        DrawInventoryTexts(InventoryWindow());
+        g_ox = 0;
+        g_oy = 0;
+        for (int i = 0; i < g_controlCount; i++)
         {
-            const Rect rect = TabRect(tab);
-            Text(KindTab[tab], rect.left, rect.top + 1, rect.width, SortCenter,
-                g_spectres[tab].summoned ? green : IsLocked(tab) ? Color(120, 110, 100)
-                : tab == g_tab ? Color(255, 240, 200) : Color(230, 210, 170), false);
+            DrawControlText(g_controls[i], hover);
         }
 
-        const Spectre& spectre = g_spectres[g_tab];
-        char text[96];
-        constexpr float InfoTop = 54.0f;
-        if (!g_received)
-        {
-            Text("Esperando al servidor...", 0, InfoTop, PanelWidth, SortCenter, gray, false);
-        }
-        else if (IsLocked(g_tab))
-        {
-            sprintf_s(text, "%s: bloqueado", KindName[g_tab]);
-            Text(text, 0, InfoTop, PanelWidth, SortCenter, gray, true);
-        }
-        else if (spectre.summoned)
-        {
-            sprintf_s(text, "%s  Nv %d  Resets %d  E%d", spectre.name, spectre.level, spectre.resets, spectre.victories - 1);
-            Text(text, 0, InfoTop, PanelWidth, SortCenter, white, true);
-        }
-        else
-        {
-            sprintf_s(text, "%s: no invocado (E%d de %d)", KindName[g_tab], spectre.victories - 1, EvolutionCount);
-            Text(text, 0, InfoTop, PanelWidth, SortCenter, gray, false);
-        }
-
-        ButtonText(ButtonSummon, spectre.summoned ? "Retirar" : "Invocar", hover);
-        ButtonText(ButtonReset, "Reset", hover);
-        if (spectre.summoned)
-        {
-            for (int stat = 0; stat < StatsOf(g_tab); stat++)
-            {
-                const float top = StatsTop + stat * StatRowHeight;
-                sprintf_s(text, "%s %d", StatName[stat], spectre.stats[stat]);
-                Text(text, 8, top + 1, 90, SortLeft, white, false);
-                sprintf_s(text, "%d%%", g_edit[g_tab][stat]);
-                Text(text, PercentLeft, top + 1, PercentWidth, SortCenter,
-                    g_edit[g_tab][stat] != spectre.percentages[stat] ? gold : white, false);
-                ButtonText(ButtonMinus + stat, "-", hover);
-                ButtonText(ButtonPlus + stat, "+", hover);
-            }
-
-            const float top = StatsTop + StatCount * StatRowHeight + 2;
-            const int total = EditTotal(g_tab);
-            sprintf_s(text, "Total %d%%", total);
-            Text(text, 8, top + 1, 100, SortLeft, total == 100 ? white : Color(255, 90, 90), false);
-            ButtonText(ButtonApply, "Aplicar", hover);
-            if (spectre.points > 0)
-            {
-                sprintf_s(text, "Puntos sin usar: %d", spectre.points);
-                Text(text, 8, top + 17, PanelWidth - 16, SortLeft, gray, false);
-            }
-        }
-
-        // Ayuda: el item bajo el mouse o como equipar.
-        const char* hint = IsLocked(g_tab) ? "Vencelo en el refugio (Guardian en Lorencia)"
-            : spectre.summoned ? "Click derecho en tu inventario: equipar" : "Invoca al espectro para equiparlo";
-        DWORD hintColor = gray;
-        if (hover >= ButtonSlot && hover < ButtonSlot + SlotCount && spectre.items[hover - ButtonSlot].present)
-        {
-            sprintf_s(text, "%s (click: quitar)", spectre.items[hover - ButtonSlot].description);
-            hint = text;
-            hintColor = gold;
-        }
-
-        Text(hint, 6, HintTop, PanelWidth - 12, SortCenter, hintColor, false);
         *reinterpret_cast<DWORD*>(renderer + 0x10) = savedText;
         *reinterpret_cast<DWORD*>(renderer + 0x14) = savedBackground;
         reinterpret_cast<SetFontType>(SetFontFunction)(RenderText, nullptr, *NormalFont);
         reinterpret_cast<void(__cdecl*)()>(DisableAlphaBlendFunction)();
+    }
+
+    // --- Descripcion del item bajo el mouse, la del juego ---
+    DWORD ItemManager()
+    {
+        return (*reinterpret_cast<DWORD*>(UiSystemReady) & 1) != 0 ? *reinterpret_cast<DWORD*>(UiSystem + 0x24) : 0;
+    }
+
+    void ReleaseTooltipItem()
+    {
+        if (g_tooltipItem != nullptr)
+        {
+            const DWORD manager = ItemManager();
+            if (manager != 0)
+            {
+                reinterpret_cast<void(__thiscall*)(DWORD, BYTE*)>(DeleteItemFunction)(manager, g_tooltipItem);
+            }
+
+            g_tooltipItem = nullptr;
+        }
+    }
+
+    void DrawTooltip(const BYTE* data, const Rect& rect)
+    {
+        const DWORD manager = ItemManager();
+        const DWORD tooltip = manager != 0 ? *reinterpret_cast<DWORD*>(UiSystem + 0x134) : 0;
+        if (tooltip == 0)
+        {
+            return;
+        }
+
+        if (g_tooltipItem == nullptr || memcmp(g_tooltipData, data, ItemDataLength) != 0)
+        {
+            ReleaseTooltipItem();
+            g_tooltipItem = reinterpret_cast<BYTE*(__thiscall*)(DWORD, const BYTE*)>(CreateItemFunction)(manager, data);
+            memcpy(g_tooltipData, data, ItemDataLength);
+        }
+
+        if (g_tooltipItem != nullptr)
+        {
+            reinterpret_cast<void(__thiscall*)(DWORD, int, int, BYTE*, int, int, int)>(ItemTooltipFunction)(tooltip,
+                static_cast<int>(rect.left + rect.width / 2), static_cast<int>(rect.top + rect.height / 2), g_tooltipItem, 0, 0, 0);
+        }
+    }
+
+    void DrawHoveredTooltip(int hover)
+    {
+        const Spectre& spectre = g_spectres[g_tab];
+        const Rect window = InventoryWindow();
+        if (hover >= CtlEquip && hover < CtlEquip + SlotCount && spectre.summoned && spectre.items[hover - CtlEquip].present)
+        {
+            const Rect& slot = SlotRect[hover - CtlEquip];
+            DrawTooltip(spectre.items[hover - CtlEquip].data, { window.left + slot.left, window.top + slot.top, slot.width, slot.height });
+            return;
+        }
+
+        const int bagItem = HitBagItem();
+        if (bagItem >= 0)
+        {
+            DrawTooltip(spectre.bag[bagItem].data, BagItemRect(spectre.bag[bagItem]));
+            return;
+        }
+
+        ReleaseTooltipItem();
     }
 
     void DrawStoryShapes(int hover)
@@ -1150,7 +1961,7 @@ namespace
         const Rect window = { 0, 0, StoryWidth, StoryHeight() };
         Fill(window, 0.02f, 0.0f, 0.05f, 0.92f);
         Outline(window, 0.55f, 0.35f, 0.8f, 0.9f);
-        for (int button : { ButtonStoryEnter, ButtonStoryClose })
+        for (int button : { StoryEnter, StoryClose })
         {
             const Rect rect = StoryButtonRect(button);
             Fill(rect, button == hover ? 0.4f : 0.12f, button == hover ? 0.25f : 0.08f, button == hover ? 0.55f : 0.18f, 0.95f);
@@ -1185,10 +1996,10 @@ namespace
             top += StoryLineHeight;
         }
 
-        for (int button : { ButtonStoryEnter, ButtonStoryClose })
+        for (int button : { StoryEnter, StoryClose })
         {
             const Rect rect = StoryButtonRect(button);
-            Text(button == ButtonStoryEnter ? "Entrar" : "Cerrar", rect.left, rect.top + 2, rect.width, SortCenter,
+            Text(button == StoryEnter ? "Entrar" : "Cerrar", rect.left, rect.top + 2, rect.width, SortCenter,
                 button == hover ? Color(255, 240, 255) : Color(220, 200, 240), false);
         }
 
@@ -1219,12 +2030,12 @@ namespace
     {
         __try
         {
-            const int hover = HitButton();
-            g_ox = g_left;
-            g_oy = g_top;
-            DrawShapes(hover);
+            BuildControls();
+            const int hover = HitControl();
+            DrawImages(hover);
             DrawItems();
             DrawTexts(hover);
+            DrawHoveredTooltip(hover);
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
@@ -1297,8 +2108,9 @@ extern "C" __declspec(dllexport) bool StartEspectros(const EspectrosHost* host)
 
     g_log = host->log;
     g_alpha = ReadFloat(host->iniPath, "Alpha", g_alpha);
-    g_left = ReadFloat(host->iniPath, "Left", g_left);
-    g_top = ReadFloat(host->iniPath, "Top", g_top);
+    g_infoLeft = ReadFloat(host->iniPath, "InfoLeft", g_infoLeft);
+    g_inventoryLeft = ReadFloat(host->iniPath, "InventoryLeft", g_inventoryLeft);
+    g_windowTop = ReadFloat(host->iniPath, "WindowTop", g_windowTop);
 
     // El reparto de paquetes, el dibujo y el mouse pueden estar redirigidos por otras DLL: se encadena a lo que haya.
     const DWORD dispatch = CallTarget(DispatchCallSite);

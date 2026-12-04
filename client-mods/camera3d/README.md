@@ -676,14 +676,29 @@ invocar o retirar, resetear, los 12 items equipados (dibujados en 3D; un click l
 inventario), las estadísticas y los porcentajes con los que reparte sus puntos (+ y -, y Aplicar cuando
 suman 100). Con la ventana abierta, un click derecho sobre un item equipable del inventario se lo equipa
 al espectro de la pestaña elegida. Los espectros se ven transparentes. `camera3d.dll` la carga si está en
-la misma carpeta, después de `loot.dll` (`src/loadespectros.cpp`):
+la misma carpeta, después de `loot.dll` (`src/loadespectros.cpp`).
+
+Desde la versión 4 la ventana son dos ventanas con el marco del juego. A la izquierda, los datos del
+espectro (pestañas, invocar o retirar, reset, estadísticas, porcentajes) o su helper (botón Helper): skill
+principal o automática, dos skills extra por tiempo o por condición (cantidad de monstruos, solo los que lo
+atacan) y qué lootea (todo, joyas, zen, excelentes, ancient, mejoras de equipo). A la derecha, su inventario
+con el mismo diseño que el del personaje (siluetas del equipo, bolsa de 8x8 y zen):
+
+- Click izquierdo en un item equipado o de la bolsa: pasa al inventario propio.
+- Click derecho en un item de la bolsa: el espectro se lo equipa (lo que tenía va a la bolsa).
+- Click en el zen: pasa al personaje.
+- Click derecho en un item del inventario propio: se lo da al espectro (lo equipa si puede; si no, a la bolsa).
+- Pasando el mouse por un item se ve la descripción del juego (`0x007E3CE0`).
+
+En zona segura el espectro queda guardado (no está en el mapa) pero se puede manejar igual.
 
 ```
 [Espectros]
 Enabled=1               ; 0: no se carga espectros.dll
 Alpha=0.5               ; opacidad de los espectros (1: como un jugador)
-Left=10                 ; esquina de la ventana, en coordenadas de 640x480
-Top=40
+InfoLeft=70             ; ventana de datos o helper, en coordenadas de 640x480
+InventoryLeft=260       ; inventario del espectro (el propio del personaje empieza en 450)
+WindowTop=0
 ```
 
 El servidor (vista "Show Spectres View (espectros.dll)", `ShowSpectresViewPlugIn`) manda paquetes que el
@@ -692,9 +707,13 @@ El servidor (vista "Show Spectres View (espectros.dll)", `ShowSpectresViewPlugIn
 - `C1 05 FD 01 [objeto, 2 bytes big endian]`: el objeto es un espectro (se repite cada 2 segundos).
 - `C2 [largo] FD 00` y una entrada por espectro: invocado, nombre, nivel, resets, puntos, estadísticas,
   porcentajes y los 12 items (tipo, los 12 bytes del item y su descripción).
+- `C2 [largo] FD 06 [clase][zen int32][cantidad]` y por item `[casilla][12 bytes]`: la bolsa.
+- `C2 [largo] FD 07 [clase][17 bytes de opciones][cantidad]` y por skill `[id u16][nombre 24 bytes]`: el helper.
 
-La ventana contesta con `/espectro <g|m|e>`, `/espectro reset`, `/espectro equipar <clase> <lugar del
-inventario>`, `/espectro quitar <clase> <casillero>`, `/espectro puntos ...` y `/espectro panel` (al abrirla).
+La ventana contesta con `/espectro <g|m|e>`, `/espectro reset`, `/espectro quitar <clase> <casillero>`,
+`/espectro puntos ...`, `/espectro dar <clase> <lugar del inventario>`, `/espectro sacar <clase> <casilla>|todo`,
+`/espectro usar <clase> <casilla>`, `/espectro zen <clase>`, `/espectro h <clase> <34 hex>` y
+`/espectro panel` (al abrirla).
 
 `src/espectros/espectros.cpp`:
 
