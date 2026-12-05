@@ -22,8 +22,11 @@ using MUnique.OpenMU.PlugIns;
 /// sends the state of the spectres to the spectre window of the client, <c>/espectro refugio</c> enters the spectre hub
 /// after talking to its guardian (see <see cref="SpectreHub"/>; game masters don't need to), <c>/espectro hablar &lt;object id&gt;</c>
 /// talks to a rival there (cinematicas.dll sends it when the player clicks on the rival), <c>/espectro duelo [&lt;object id&gt;]</c>
-/// challenges that rival or the nearest one, and <c>/espectro salir</c> leaves it. Game masters can use <c>/espectro max</c> for tests: all rivals at
-/// the last duel.
+/// challenges that rival or the nearest one, and <c>/espectro salir</c> leaves it. A spectre with enough resets can be released (see
+/// <see cref="SpectreRelease"/>): <c>/espectro mapas &lt;kind&gt;</c> sends the maps to which it can go, <c>/espectro spots &lt;map&gt;</c> the
+/// monster spots of a map, and <c>/espectro liberar &lt;kind&gt; &lt;map&gt; &lt;x&gt; &lt;y&gt;</c> sends it there; summoning it again brings it back.
+/// Game masters can use <c>/espectro max</c> for tests: all rivals at the last duel, and <c>/espectro resets &lt;kind&gt; &lt;resets&gt;</c>
+/// gives a summoned spectre that number of resets.
 /// </summary>
 [Guid("8E2F4A6C-1B3D-4C5E-8F7A-9B0C1D2E3F40")]
 [PlugIn]
@@ -33,7 +36,7 @@ public sealed class SpectreChatCommandPlugIn : IChatCommandPlugIn
 {
     private const string Command = "/espectro";
 
-    private const string Usage = "Uso: /espectro guerrero|mago|elfa|gladiador|lord|invocadora|peleador, /espectro fuera, /espectro info, /espectro reset <clase>, /espectro puntos <clase> <fue> <agi> <vit> <ene> [<cmd>], /espectro equipar <clase> <lugar>, /espectro quitar <clase> <lugar>, /espectro dar|guardar|usar <clase> <lugar>, /espectro sacar <clase> <lugar>|todo, /espectro zen <clase>, /espectro refugio, /espectro duelo, /espectro salir";
+    private const string Usage = "Uso: /espectro guerrero|mago|elfa|gladiador|lord|invocadora|peleador, /espectro fuera, /espectro info, /espectro reset <clase>, /espectro puntos <clase> <fue> <agi> <vit> <ene> [<cmd>], /espectro equipar <clase> <lugar>, /espectro quitar <clase> <lugar>, /espectro dar|guardar|usar <clase> <lugar>, /espectro sacar <clase> <lugar>|todo, /espectro zen <clase>, /espectro refugio, /espectro duelo, /espectro salir, /espectro liberar <clase> <mapa> <x> <y>";
 
     /// <inheritdoc />
     public string Key => Command;
@@ -67,6 +70,20 @@ public sealed class SpectreChatCommandPlugIn : IChatCommandPlugIn
                 return;
             case "max" when player.SelectedCharacter?.CharacterStatus == CharacterStatus.GameMaster:
                 await feature.MaxOutAsync(player).ConfigureAwait(false);
+                return;
+            case "resets" when arguments.Count == 3 && player.SelectedCharacter?.CharacterStatus == CharacterStatus.GameMaster
+                                && TryParseKind(arguments[1], out var kind) && int.TryParse(arguments[2], out var resets) && resets is >= 0 and <= 10000:
+                await feature.SetResetsAsync(player, kind, resets).ConfigureAwait(false);
+                return;
+            case "mapas" when arguments.Count == 2 && TryParseKind(arguments[1], out var kind):
+                await SpectreFeaturePlugIn.SendReleaseAsync(player, kind, true).ConfigureAwait(false);
+                return;
+            case "spots" when arguments.Count == 2 && byte.TryParse(arguments[1], out var mapNumber):
+                await feature.SendSpotsAsync(player, mapNumber).ConfigureAwait(false);
+                return;
+            case "liberar" when arguments.Count == 5 && TryParseKind(arguments[1], out var kind)
+                                 && byte.TryParse(arguments[2], out var mapNumber) && byte.TryParse(arguments[3], out var x) && byte.TryParse(arguments[4], out var y):
+                await feature.ReleaseAsync(player, kind, mapNumber, x, y).ConfigureAwait(false);
                 return;
             case "panel":
                 await SpectreFeaturePlugIn.SendWindowAsync(player).ConfigureAwait(false);

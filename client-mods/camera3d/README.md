@@ -704,6 +704,15 @@ con el mismo diseño que el del personaje (siluetas del equipo, bolsa de 8x8 y z
 
 En zona segura el espectro queda guardado (no está en el mapa) pero se puede manejar igual.
 
+**Liberación** (`src/espectros/liberacion.inl`): un espectro con 300 resets (opción "Resets to release a spectre"
+del plugin) se puede liberar. El botón Liberar abre, en el lugar del inventario, la lista de mapas a los que puede ir
+y el mapa elegido (la imagen del TAB, `Data\World<mapa + 1>\mini_map.OZT`, leída por la DLL) con sus spots: un punto
+dorado por spot y violeta los hotspots; con el mouse encima se ve el monstruo. Se elige un spot y Enviar lo manda
+(`/espectro liberar <clase> <mapa> <x> <y>`): deja la party y caza ahí solo con su helper; lo que mata le da la
+experiencia a él y lo que tira va a su bolsa. Liberado, el botón dice Mover (otro spot) y el de invocar dice Traer
+(vuelve con el personaje). Liberado no se le puede cambiar el equipo ni la bolsa (primero se lo trae); el helper sí.
+Si la imagen de un mapa se viera al revés: `ReleaseMapFlip=1`.
+
 ```
 [Espectros]
 Enabled=1               ; 0: no se carga espectros.dll
@@ -711,7 +720,12 @@ Alpha=0.5               ; opacidad de los espectros (1: como un jugador)
 InfoLeft=70             ; ventana de datos o helper, en coordenadas de 640x480
 InventoryLeft=260       ; inventario del espectro (el propio del personaje empieza en 450)
 WindowTop=0
+ReleaseMapFlip=0        ; 1: da vuelta la imagen del mapa de la liberación
 ```
+
+El byte después de las victorias, en cada entrada de `FD 00`, dice si el espectro tiene los resets para liberarlo
+(bit 0) y si está liberado (bit 1). Para probar, un GM puede darle resets a un espectro invocado con
+`/espectro resets <clase> <resets>`.
 
 El servidor (vista "Show Spectres View (espectros.dll)", `ShowSpectresViewPlugIn`) manda paquetes que el
 `main.exe` original ignora:
@@ -721,6 +735,10 @@ El servidor (vista "Show Spectres View (espectros.dll)", `ShowSpectresViewPlugIn
   porcentajes y los 12 items (tipo, los 12 bytes del item y su descripción).
 - `C2 [largo] FD 06 [clase][zen int32][cantidad]` y por item `[casilla][12 bytes]`: la bolsa.
 - `C2 [largo] FD 07 [clase][clase del cliente][257 bytes de configuración del MU Helper][cantidad]` y por skill `[id u16]`: el helper.
+- `C2 [largo] FD 08 [clase][liberado][mapa][x][y][nombre del mapa, 20][con mapas][cantidad]` y por mapa `[número][nombre, 20]`:
+  dónde está un espectro liberado y los mapas a los que se puede liberar (respuesta a `/espectro mapas <clase>`).
+- `C2 [largo] FD 09 [mapa][cantidad]` y por spot `[x][y][hotspot][monstruo, 20]`: los spots de un mapa
+  (respuesta a `/espectro spots <mapa>`).
 
 La ventana contesta con `/espectro <g|m|e>`, `/espectro reset`, `/espectro quitar <clase> <casillero>`,
 `/espectro puntos ...`, `/espectro dar <clase> <lugar del inventario>`, `/espectro sacar <clase> <casilla>|todo`,

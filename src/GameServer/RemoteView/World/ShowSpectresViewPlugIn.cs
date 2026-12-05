@@ -27,7 +27,8 @@ using MUnique.OpenMU.PlugIns;
 ///         lord, summoner, fighter): the state of the spectres of the player, for the spectre window. An entry has <see cref="EntryLength"/> bytes:
 ///         kind, summoned (0 or 1), name (11 bytes text), level (2 bytes), resets (2 bytes), level up points (4 bytes),
 ///         strength, agility, vitality, energy and leadership (4 bytes each), the five percentages (1 byte each),
-///         the victories against the rival of the kind (0 = locked, 1 = unlocked, 2 to 9 = evolutions 1 to 8), a reserved byte, and then
+///         the victories against the rival of the kind (0 = locked, 1 = unlocked, 2 to 9 = evolutions 1 to 8), the release flags (bit 0 = enough resets to be
+///         released, bit 1 = released), and then
 ///         the 12 equipment slots of <see cref="SlotLength"/> bytes: present (0 or 1), item type (2 bytes, group * 512 + number),
 ///         item level, excellent options, ancient options, the item as the client knows it (12 bytes), and its
 ///         description (40 bytes text). The numbers of the entries are little endian.</item>
@@ -47,6 +48,12 @@ using MUnique.OpenMU.PlugIns;
 ///   <item><c>C2 [length, 2 bytes big endian] FD 07 [kind] [client class] [257 bytes MU Helper configuration] [count]</c> and per skill
 ///         <c>[skill number, uint16 LE]</c>: espectros.dll opens the MU Helper window of the client with it, showing the class and the
 ///         skills of the spectre; the window saves it with the usual request <c>C2 AE</c> with the data start marker 0x10 + kind.</item>
+///   <item><c>C2 [length, 2 bytes big endian] FD 08 [kind] [released, 0 or 1] [map] [x] [y] [map name, 20 bytes text] [with maps, 0 or 1] [count]</c>
+///         and per map <c>[map number] [name, 20 bytes text]</c>: where a released spectre farms, and the maps to which the player can release it
+///         (answer to <c>/espectro mapas &lt;kind&gt;</c>).</item>
+///   <item><c>C2 [length, 2 bytes big endian] FD 09 [map] [count]</c> and per spot <c>[x] [y] [hotspot, 0 or 1] [monster name, 20 bytes text]</c>:
+///         the monster spots of a map (answer to <c>/espectro spots &lt;map&gt;</c>), drawn on the map where the player picks the place to which
+///         <c>/espectro liberar &lt;kind&gt; &lt;map&gt; &lt;x&gt; &lt;y&gt;</c> sends the spectre.</item>
 /// </list>
 /// The window answers with the chat command /espectro.
 /// </remarks>
@@ -64,6 +71,14 @@ public class ShowSpectresViewPlugIn : IShowSpectresPlugIn
     private const byte RivalSubCode = 0x05;
     private const byte BagSubCode = 0x06;
     private const byte HelperSubCode = 0x07;
+    private const byte ReleaseSubCode = 0x08;
+    private const byte SpotsSubCode = 0x09;
+    private const int ReleaseHeaderLength = PanelHeaderLength + 5 + MapNameLength + 2;
+    private const int ReleaseMapLength = 1 + MapNameLength;
+    private const int SpotsHeaderLength = PanelHeaderLength + 2;
+    private const int SpotLength = 3 + MapNameLength;
+    private const int MapNameLength = 20;
+    private const int ReleaseOffset = VictoriesOffset + 1;
     private const int BagHeaderLength = PanelHeaderLength + 6;
     private const int BagItemLength = 1 + ItemDataLength;
     private const int HelperHeaderLength = PanelHeaderLength + 3 + SpectreHelperConfiguration.DataLength;
@@ -341,6 +356,86 @@ public class ShowSpectresViewPlugIn : IShowSpectresPlugIn
         await connection.SendAsync(Write).ConfigureAwait(false);
     }
 
+    /// <inheritdoc />
+    public async ValueTask ShowSpectreReleaseAsync(SpectreKind kind, SpectreReleaseTarget? target, string targetMapName, bool withMaps, IReadOnlyList<SpectreReleaseMap> maps)
+    {
+        if (this._player.Connection is not { } connection)
+        {
+            return;
+        }
+
+        var count = Math.Min(maps.Count, byte.MaxValue);
+        var length = ReleaseHeaderLength + (count * ReleaseMapLength);
+
+        int Write()
+        {
+            var span = connection.Output.GetSpan(length)[..length];
+            span.Clear();
+            span[0] = 0xC2;
+            BinaryPrimitives.WriteUInt16BigEndian(span[1..], (ushort)length);
+            span[3] = Code;
+            span[4] = ReleaseSubCode;
+            span[5] = (byte)kind;
+            if (target is not null)
+            {
+                span[6] = 1;
+                span[7] = (byte)target.Map.Number;
+                span[8] = target.Position.X;
+                span[9] = target.Position.Y;
+                WriteText(span.Slice(10, MapNameLength), targetMapName);
+            }
+
+            span[10 + MapNameLength] = withMaps ? (byte)1 : (byte)0;
+            span[11 + MapNameLength] = (byte)count;
+            for (var i = 0; i < count; i++)
+            {
+                var mapSpan = span.Slice(ReleaseHeaderLength + (i * ReleaseMapLength), ReleaseMapLength);
+                mapSpan[0] = maps[i].Number;
+                WriteText(mapSpan[1..], maps[i].Name);
+            }
+
+            return length;
+        }
+
+        await connection.SendAsync(Write).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ShowSpectreSpotsAsync(byte mapNumber, IReadOnlyList<SpectreReleaseSpot> spots)
+    {
+        if (this._player.Connection is not { } connection)
+        {
+            return;
+        }
+
+        var count = Math.Min(spots.Count, byte.MaxValue);
+        var length = SpotsHeaderLength + (count * SpotLength);
+
+        int Write()
+        {
+            var span = connection.Output.GetSpan(length)[..length];
+            span.Clear();
+            span[0] = 0xC2;
+            BinaryPrimitives.WriteUInt16BigEndian(span[1..], (ushort)length);
+            span[3] = Code;
+            span[4] = SpotsSubCode;
+            span[5] = mapNumber;
+            span[6] = (byte)count;
+            for (var i = 0; i < count; i++)
+            {
+                var spotSpan = span.Slice(SpotsHeaderLength + (i * SpotLength), SpotLength);
+                spotSpan[0] = spots[i].X;
+                spotSpan[1] = spots[i].Y;
+                spotSpan[2] = spots[i].IsHotspot ? (byte)1 : (byte)0;
+                WriteText(spotSpan[3..], spots[i].MonsterName);
+            }
+
+            return length;
+        }
+
+        await connection.SendAsync(Write).ConfigureAwait(false);
+    }
+
     private static void WriteEntry(Span<byte> span, SpectrePanelEntry entry, IItemSerializer serializer, byte[] itemData)
     {
         span[0] = (byte)entry.Kind;
@@ -356,6 +451,7 @@ public class ShowSpectresViewPlugIn : IShowSpectresPlugIn
         }
 
         span[VictoriesOffset] = (byte)Math.Clamp(entry.Victories, 0, byte.MaxValue);
+        span[ReleaseOffset] = entry.Release;
 
         for (var slot = 0; slot < SpectrePanelEntry.EquipmentSlots; slot++)
         {

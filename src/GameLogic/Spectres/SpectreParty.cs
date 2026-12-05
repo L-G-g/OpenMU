@@ -40,7 +40,8 @@ public static class SpectreParty
                 continue;
             }
 
-            await SpectreFeaturePlugIn.DismissAllAsync(player).ConfigureAwait(false);
+            // Released spectres aren't in the party: they keep farming.
+            await SpectreFeaturePlugIn.DismissFollowersAsync(player).ConfigureAwait(false);
             await SpectreFeaturePlugIn.SendPanelAsync(player).ConfigureAwait(false);
             await player.ShowBlueMessageAsync("Tus espectros se fueron porque armaste party con otros jugadores.").ConfigureAwait(false);
         }

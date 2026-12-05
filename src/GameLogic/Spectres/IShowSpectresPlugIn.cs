@@ -78,4 +78,23 @@ public interface IShowSpectresPlugIn : IViewPlugIn
     /// <param name="skills">The numbers of the skills which the spectre knows.</param>
     /// <returns>The task.</returns>
     ValueTask ShowSpectreHelperAsync(SpectreKind kind, byte clientClass, SpectreHelperConfiguration configuration, IReadOnlyList<ushort> skills);
+
+    /// <summary>
+    /// Shows where a spectre of the player farms after its release, and optionally the maps to which the player can release it.
+    /// </summary>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="target">Where it farms; <c>null</c>, if it isn't released.</param>
+    /// <param name="targetMapName">The name of the map where it farms.</param>
+    /// <param name="withMaps">If set, the maps are part of it.</param>
+    /// <param name="maps">The maps to which the player can release it.</param>
+    /// <returns>The task.</returns>
+    ValueTask ShowSpectreReleaseAsync(SpectreKind kind, SpectreReleaseTarget? target, string targetMapName, bool withMaps, IReadOnlyList<SpectreReleaseMap> maps);
+
+    /// <summary>
+    /// Shows the monster spots of a map, on the map where the player chooses where a spectre farms.
+    /// </summary>
+    /// <param name="mapNumber">The number of the map.</param>
+    /// <param name="spots">The spots.</param>
+    /// <returns>The task.</returns>
+    ValueTask ShowSpectreSpotsAsync(byte mapNumber, IReadOnlyList<SpectreReleaseSpot> spots);
 }
