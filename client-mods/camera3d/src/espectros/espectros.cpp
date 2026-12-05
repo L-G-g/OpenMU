@@ -1237,6 +1237,56 @@ namespace
 
     HelperSwap g_swap = {};
 
+    // Ademas de los atributos, 0x00813C70 oscurece la skill por cosas del personaje propio que no son del espectro: el
+    // arma de las manos (0x004EAC90: Force Wave y las skills de cetro del Dark Lord), el caballo (Earthshake), la party
+    // (Summon), etc. Todo eso termina en un flag local ([EBP-0x31]) que elige la textura oscura en el switch de 0x00814A9F.
+    // Mientras la ventana trabaja para un espectro, el flag se limpia justo antes del switch (en 0x00814A6D,
+    // MOV dword ptr [EBP-0x8],0, 7 bytes): el servidor decide con el equipo del espectro. Ahi mismo se corrige el
+    // icono de Force Wave, para todos.
+    constexpr DWORD SkillIconFlagSite = 0x00814A6D;
+    constexpr BYTE SkillIconFlagCode[7] = { 0xC7, 0x45, 0xF8, 0x00, 0x00, 0x00, 0x00 };
+    DWORD g_skillIconFlagReturn = SkillIconFlagSite + sizeof(SkillIconFlagCode);
+    bool g_spectreSkillsUsable = false;
+
+    // Force Wave (skill 66, la del cetro del Dark Lord) no tiene icono en newui_skill2 (el lugar 9 de la hoja 3 esta
+    // negro): se dibuja con el de Force (60, lugar 3), del que es la version con cetro. Variables de 0x00813C70:
+    // [EBP-0x38] skill, [EBP-0x18] hoja, [EBP-0x28] y [EBP-0xC] la posicion en la hoja, [EBP+0x14] el ancho del icono
+    // y 0x00D23AC8 (double) el tamano de la hoja.
+    constexpr WORD ForceWaveSkill = 66;
+    constexpr int ForceIconColumn = 3;
+    constexpr int SkillSheetTwo = 3;
+    constexpr DWORD SkillSheetSizeAddress = 0x00D23AC8;
+
+    void __stdcall FixSkillIcon(BYTE* frame)
+    {
+        if (g_spectreSkillsUsable)
+        {
+            frame[-0x31] = 0;
+        }
+
+        if (*reinterpret_cast<WORD*>(frame - 0x38) == ForceWaveSkill && *reinterpret_cast<int*>(frame - 0x18) == SkillSheetTwo)
+        {
+            const float sheetSize = static_cast<float>(*reinterpret_cast<const double*>(SkillSheetSizeAddress));
+            *reinterpret_cast<float*>(frame - 0x28) = ForceIconColumn * *reinterpret_cast<float*>(frame + 0x14) / sheetSize;
+            *reinterpret_cast<float*>(frame - 0x0C) = 0.0f;
+        }
+    }
+
+    __declspec(naked) void SkillIconFlagHook()
+    {
+        __asm
+        {
+            pushfd
+            pushad
+            push ebp
+            call FixSkillIcon
+            popad
+            popfd
+            mov dword ptr [ebp - 0x8], 0
+            jmp dword ptr [g_skillIconFlagReturn]
+        }
+    }
+
     // Pone (o devuelve) los atributos de los requisitos en las dos copias de los atributos.
     void SwapRequirements(bool in)
     {
@@ -1303,6 +1353,7 @@ namespace
         memset(attributes + 0x78, 0, sizeof(g_swap.skills));
         memcpy(attributes + 0x78, spectre.skills, spectre.skillCount * sizeof(WORD));
         SwapRequirements(true);
+        g_spectreSkillsUsable = true;
     }
 
     void SwapOut()
@@ -1311,6 +1362,8 @@ namespace
         {
             return;
         }
+
+        g_spectreSkillsUsable = false;
 
         BYTE* const attributes = *reinterpret_cast<BYTE**>(AttributesPointer);
         BYTE* const hero = *reinterpret_cast<BYTE**>(HeroPointer);
@@ -1487,9 +1540,21 @@ namespace
             }
         }
 
+        if (memcmp(reinterpret_cast<const void*>(SkillIconFlagSite), SkillIconFlagCode, sizeof(SkillIconFlagCode)) != 0)
+        {
+            return false;
+        }
+
         for (int i = 0; i < 4; i++)
         {
             g_helperMethods[i] = reinterpret_cast<WindowMethod>(vtable[i]);
+        }
+
+        BYTE flagJump[sizeof(SkillIconFlagCode)] = { 0xE9, 0, 0, 0, 0, 0x90, 0x90 };
+        *reinterpret_cast<DWORD*>(flagJump + 1) = reinterpret_cast<DWORD>(&SkillIconFlagHook) - (SkillIconFlagSite + 5);
+        if (!WriteCode(SkillIconFlagSite, flagJump, sizeof(flagJump)))
+        {
+            return false;
         }
 
         for (const DeferredPush& push : DeferredPushSites)

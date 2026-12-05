@@ -696,6 +696,9 @@ con el mismo diseño que el del personaje (siluetas del equipo, bolsa de 8x8 y z
 - Con la ventana del MU Helper abierta para un espectro, los atributos del personaje que piden las skills
   (nivel, fuerza, agilidad, vitalidad, energía y comando, `+0x0E` a `+0x20`) valen 30000: el espectro tiene
   sus skills por evolución y la ventana no las muestra en rojo ni las descarta.
+  Tampoco oscuras: el juego las apaga por el arma, el caballo o la party del personaje (Force Wave, Earthshake,
+  Summon...), y eso lo decide el servidor con el equipo del espectro. Force Wave, que no tiene icono en
+  `newui_skill2`, se dibuja con el de Force (también en la lista propia).
 - Pasando el mouse por un item se ve la descripción del juego (`0x007E3CE0`).
 
 En zona segura el espectro queda guardado (no está en el mapa) pero se puede manejar igual.
@@ -735,6 +738,7 @@ La ventana contesta con `/espectro <g|m|e>`, `/espectro reset`, `/espectro quita
 | `0x005CF310` | Dibujo 3D de un item (`x, y, ancho, alto, tipo, nivel, exc, ancient, agarrado`), el del item agarrado | Dibuja los items equipados, con la preparación de `0x004D5C60` (vista `0x006363D0`, perspectiva `0x006358A0`, giro de la cámara `0x00635830`) |
 | `0x00E8CB7C`, `0x0095D680`, `0x00960A90`, `0x00960320` | Objeto del MU Helper, opciones por defecto, cargar y escribir la configuración (256 bytes) | Guardar la propia, poner la del espectro y volver a la propia |
 | `0x00D45C20` (entradas 0-3), `0x0085EB00` | Tabla virtual de la ventana del MU Helper (dibujo, paso, mouse, teclado) y mostrar ventana | Mientras trabaja: clase (`CHARACTER +0x13`, atributos `+0x0B`) y skills (atributos `+0x76`, `+0x78`) del espectro |
+| `0x00814A6D` (`MOV [EBP-0x8],0` de `0x00813C70`) | Antes del switch que elige la textura del icono de una skill (`[EBP-0x31]` apagada) | Con un espectro: sin apagar. Force Wave con el icono de Force |
 | `0x007FA86F` | `CALL 0x0095DA50` (guardar y mandar `C2 AE`) de la ventana | Con un espectro: el mismo paquete con la marca `0x10 + espectro` |
 | `0x00814EF0` (PUSH en `0x00813A84` y `0x008122B0`), `0x007F4A10` (PUSH en `0x007F7BD9`) | Dibujos diferidos de la lista de skills y de la ventana del MU Helper (descripción de las skills) | Con un espectro: con sus skills |
 | OBJECT `+0x98` | Alfa del objeto (CHARACTER `+0x308`) | Al empezar cada cuadro (`camera3d.dll`) se baja al de `Alpha` para los espectros; después de la interfaz vuelve al que tenía |
