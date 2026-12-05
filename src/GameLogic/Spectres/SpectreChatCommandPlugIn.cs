@@ -14,7 +14,11 @@ using MUnique.OpenMU.PlugIns;
 /// <c>/espectro info</c> shows them, <c>/espectro reset &lt;kind&gt;</c> resets one, and
 /// <c>/espectro puntos &lt;kind&gt; &lt;str&gt; &lt;agi&gt; &lt;vit&gt; &lt;ene&gt; [&lt;cmd&gt;]</c> sets the percentages by which it spends its points,
 /// <c>/espectro equipar &lt;kind&gt; &lt;inventory slot&gt;</c> equips an item of the inventory on it,
-/// <c>/espectro quitar &lt;kind&gt; &lt;equipment slot&gt;</c> takes an item off, <c>/espectro panel</c>
+/// <c>/espectro quitar &lt;kind&gt; &lt;equipment slot&gt;</c> takes an item off, <c>/espectro dar &lt;kind&gt; &lt;inventory slot&gt;</c>
+/// equips an item or puts it into the bag if the spectre can't equip it, <c>/espectro guardar &lt;kind&gt; &lt;inventory slot&gt;</c> puts it into the bag,
+/// <c>/espectro sacar &lt;kind&gt; &lt;bag slot&gt;|todo</c> takes items out of the bag, <c>/espectro usar &lt;kind&gt; &lt;bag slot&gt;</c> lets the spectre
+/// equip an item of its bag, <c>/espectro zen &lt;kind&gt;</c> takes its zen (its helper is saved with the MU Helper window of
+/// the client, see <see cref="SpectreHelperConfiguration"/>), <c>/espectro panel</c>
 /// sends the state of the spectres to the spectre window of the client, <c>/espectro refugio</c> enters the spectre hub
 /// after talking to its guardian (see <see cref="SpectreHub"/>; game masters don't need to), <c>/espectro hablar &lt;object id&gt;</c>
 /// talks to a rival there (cinematicas.dll sends it when the player clicks on the rival), <c>/espectro duelo [&lt;object id&gt;]</c>
@@ -29,7 +33,7 @@ public sealed class SpectreChatCommandPlugIn : IChatCommandPlugIn
 {
     private const string Command = "/espectro";
 
-    private const string Usage = "Uso: /espectro guerrero|mago|elfa|gladiador|lord|invocadora|peleador, /espectro fuera, /espectro info, /espectro reset <clase>, /espectro puntos <clase> <fue> <agi> <vit> <ene> [<cmd>], /espectro equipar <clase> <lugar>, /espectro quitar <clase> <lugar>, /espectro refugio, /espectro duelo, /espectro salir";
+    private const string Usage = "Uso: /espectro guerrero|mago|elfa|gladiador|lord|invocadora|peleador, /espectro fuera, /espectro info, /espectro reset <clase>, /espectro puntos <clase> <fue> <agi> <vit> <ene> [<cmd>], /espectro equipar <clase> <lugar>, /espectro quitar <clase> <lugar>, /espectro dar|guardar|usar <clase> <lugar>, /espectro sacar <clase> <lugar>|todo, /espectro zen <clase>, /espectro refugio, /espectro duelo, /espectro salir";
 
     /// <inheritdoc />
     public string Key => Command;
@@ -65,7 +69,25 @@ public sealed class SpectreChatCommandPlugIn : IChatCommandPlugIn
                 await feature.MaxOutAsync(player).ConfigureAwait(false);
                 return;
             case "panel":
-                await SpectreFeaturePlugIn.SendPanelAsync(player).ConfigureAwait(false);
+                await SpectreFeaturePlugIn.SendWindowAsync(player).ConfigureAwait(false);
+                return;
+            case "dar" when arguments.Count == 3 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot):
+                await feature.GiveAsync(player, kind, slot).ConfigureAwait(false);
+                return;
+            case "guardar" when arguments.Count is 3 or 4 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot):
+                await feature.StoreAsync(player, kind, slot, TryParseTarget(arguments)).ConfigureAwait(false);
+                return;
+            case "sacar" when arguments.Count is 3 or 4 && TryParseKind(arguments[1], out var kind) && (arguments[2] == "todo" || byte.TryParse(arguments[2], out _)):
+                await feature.TakeAsync(player, kind, arguments[2] == "todo" ? null : byte.Parse(arguments[2]), TryParseTarget(arguments)).ConfigureAwait(false);
+                return;
+            case "mover" when arguments.Count == 4 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot) && byte.TryParse(arguments[3], out var target):
+                await feature.MoveAsync(player, kind, slot, target).ConfigureAwait(false);
+                return;
+            case "usar" when arguments.Count == 3 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot):
+                await feature.EquipFromBagAsync(player, kind, slot).ConfigureAwait(false);
+                return;
+            case "zen" when arguments.Count == 2 && TryParseKind(arguments[1], out var kind):
+                await feature.TakeMoneyAsync(player, kind).ConfigureAwait(false);
                 return;
             case "refugio":
                 await EnterHubAsync(player).ConfigureAwait(false);
@@ -94,8 +116,8 @@ public sealed class SpectreChatCommandPlugIn : IChatCommandPlugIn
             case "equipar" when arguments.Count == 3 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot):
                 await feature.EquipAsync(player, kind, slot).ConfigureAwait(false);
                 return;
-            case "quitar" when arguments.Count == 3 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot):
-                await feature.UnequipAsync(player, kind, slot).ConfigureAwait(false);
+            case "quitar" when arguments.Count is 3 or 4 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot):
+                await feature.UnequipAsync(player, kind, slot, TryParseTarget(arguments)).ConfigureAwait(false);
                 return;
             case "puntos" when arguments.Count is 6 or 7 && TryParseKind(arguments[1], out var kind):
                 var percentages = arguments.Skip(2).Select(a => int.TryParse(a, out var value) ? value : -1).ToList();
@@ -133,4 +155,10 @@ public sealed class SpectreChatCommandPlugIn : IChatCommandPlugIn
     }
 
     private static bool TryParseKind(string text, out SpectreKind kind) => SpectreClasses.TryParse(text, out kind);
+
+    /// <summary>
+    /// Gets the optional fourth argument: the slot where the item was dropped in the window of the client.
+    /// </summary>
+    private static byte? TryParseTarget(IReadOnlyList<string> arguments)
+        => arguments.Count == 4 && byte.TryParse(arguments[3], out var target) ? target : null;
 }

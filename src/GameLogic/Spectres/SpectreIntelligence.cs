@@ -39,10 +39,7 @@ internal sealed class SpectreIntelligence : AsyncDisposable
     private const int ShowSpectreInterval = 4;
 
     private readonly SpectrePlayer _spectre;
-    private readonly BuffHandler _buffHandler;
-    private readonly HealingHandler _healingHandler;
     private readonly MovementHandler _movementHandler;
-    private readonly CombatHandler _combatHandler;
     private readonly PetHandler _petHandler;
     private readonly CancellationTokenSource _cts = new();
     private readonly PeriodicTimer _timer = new(TimeSpan.FromMilliseconds(500));
@@ -55,6 +52,21 @@ internal sealed class SpectreIntelligence : AsyncDisposable
 
     private (int Level, int Resets) _shownProgress;
 
+    private BuffHandler _buffHandler;
+    private HealingHandler _healingHandler;
+    private CombatHandler _combatHandler;
+    private ItemPickupHandler _pickupHandler;
+
+    /// <summary>
+    /// The <see cref="SpectreHelperConfiguration.ChangeCount"/> for which the handlers were created.
+    /// </summary>
+    private int _optionsChangeCount;
+
+    /// <summary>
+    /// The state of the bag which the owner saw last: items, their slots and durabilities, and the zen.
+    /// </summary>
+    private long _shownBag = -1;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SpectreIntelligence"/> class.
     /// </summary>
@@ -63,11 +75,34 @@ internal sealed class SpectreIntelligence : AsyncDisposable
     {
         this._spectre = spectre;
         var settings = spectre.MuHelperSettings;
-        this._buffHandler = new BuffHandler(spectre, settings);
-        this._healingHandler = new HealingHandler(spectre, settings);
         this._movementHandler = new MovementHandler(spectre, settings);
-        this._combatHandler = new CombatHandler(spectre, settings, this._movementHandler);
         this._petHandler = new PetHandler(spectre, settings);
+        (this._buffHandler, this._healingHandler, this._combatHandler, this._pickupHandler) = this.CreateHandlers();
+    }
+
+    /// <summary>
+    /// Gets a number which describes the content of the bag of a spectre, so that a change can be detected.
+    /// </summary>
+    /// <param name="spectre">The spectre.</param>
+    /// <returns>The number.</returns>
+    internal static long GetBagState(SpectrePlayer spectre)
+    {
+        if (spectre.Inventory is not { } inventory)
+        {
+            return 0;
+        }
+
+        var hash = new HashCode();
+        hash.Add(inventory.ItemStorage.Money);
+        foreach (var item in inventory.Items.Where(i => i.ItemSlot >= InventoryConstants.EquippableSlotsCount).OrderBy(i => i.ItemSlot))
+        {
+            hash.Add(item.ItemSlot);
+            hash.Add(item.Definition?.GetHashCode() ?? 0);
+            hash.Add(item.Level);
+            hash.Add(item.Durability);
+        }
+
+        return ((long)hash.ToHashCode() << 1) | 1;
     }
 
     /// <summary>
@@ -134,12 +169,44 @@ internal sealed class SpectreIntelligence : AsyncDisposable
         }
     }
 
+    private (BuffHandler Buff, HealingHandler Healing, CombatHandler Combat, ItemPickupHandler Pickup) CreateHandlers()
+    {
+        var spectre = this._spectre;
+        var settings = spectre.MuHelperSettings;
+        this._optionsChangeCount = spectre.HelperConfiguration.ChangeCount;
+        return (
+            new BuffHandler(spectre, settings),
+            new HealingHandler(spectre, settings),
+            new CombatHandler(spectre, settings, this._movementHandler),
+            new ItemPickupHandler(spectre, settings, this._movementHandler));
+    }
+
     private async ValueTask TickAsync()
     {
         await this._spectre.DrainPendingBotActionsAsync().ConfigureAwait(false);
 
         var spectre = this._spectre;
         var owner = spectre.Owner;
+
+        // The owner sees the bag in the spectre window, also while the spectre is parked.
+        var bag = GetBagState(spectre);
+        if (bag != this._shownBag)
+        {
+            this._shownBag = bag;
+            await SpectreFeaturePlugIn.SendBagAsync(spectre).ConfigureAwait(false);
+        }
+
+        if (spectre.IsParked)
+        {
+            return;
+        }
+
+        if (spectre.HelperConfiguration.ChangeCount != this._optionsChangeCount)
+        {
+            // The skill slots of the combat handler are fixed when it's created.
+            (this._buffHandler, this._healingHandler, this._combatHandler, this._pickupHandler) = this.CreateHandlers();
+        }
+
         if (this._ticks++ % ShowSpectreInterval == 0)
         {
             await this.ShowSpectreAsync().ConfigureAwait(false);
@@ -199,6 +266,13 @@ internal sealed class SpectreIntelligence : AsyncDisposable
 
         if (!owner.IsAtSafezone())
         {
+            await this._pickupHandler.PickupItemsAsync().ConfigureAwait(false);
+            if (spectre.IsWalking)
+            {
+                // It walks to a drop.
+                return;
+            }
+
             await this._combatHandler.PerformAttackAsync().ConfigureAwait(false);
         }
 

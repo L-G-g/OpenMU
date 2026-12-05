@@ -671,19 +671,46 @@ como estaba. Así el mensaje dice el nombre correcto.
 
 Con el plugin "Spectres" de OpenMU cada personaje puede invocar espectros de guerrero, mago y elfa (bots
 que lo siguen, lo buffean y cazan con él). Sin esta DLL se manejan con el comando `/espectro`. Con
-`espectros.dll` Shift+S abre una ventana a la izquierda de la pantalla con una pestaña por espectro:
+`espectros.dll` Shift+S abre una ventana a la izquierda de la pantalla con una pestaña por espectro (con el icono de su clase, el
+mismo de las solapas de `tokenshop.dll`, y el nombre de la clase con el mouse encima):
 invocar o retirar, resetear, los 12 items equipados (dibujados en 3D; un click lo quita y lo devuelve al
 inventario), las estadísticas y los porcentajes con los que reparte sus puntos (+ y -, y Aplicar cuando
 suman 100). Con la ventana abierta, un click derecho sobre un item equipable del inventario se lo equipa
 al espectro de la pestaña elegida. Los espectros se ven transparentes. `camera3d.dll` la carga si está en
-la misma carpeta, después de `loot.dll` (`src/loadespectros.cpp`):
+la misma carpeta, después de `loot.dll` (`src/loadespectros.cpp`).
+
+Desde la versión 4 la ventana son dos ventanas con el marco del juego. A la izquierda, los datos del
+espectro (pestañas, invocar o retirar, reset, estadísticas, porcentajes y el botón Helper). El botón Helper
+abre la ventana del MU Helper del juego (la de la Z) con la configuración del espectro: mientras trabaja, el
+personaje tiene la clase y las skills del espectro, al guardar va al espectro (`C2 AE` con la marca de inicio
+`0x10 + espectro`) y al cerrarla vuelve la configuración propia. A la derecha, su inventario
+con el mismo diseño que el del personaje (siluetas del equipo, bolsa de 8x8 y zen):
+
+- Los items se arrastran como en el inventario del personaje: un item equipado o de la bolsa se agarra
+  (apretando y soltando en otro lado, o con un click y otro click donde va) y se suelta en un casillero del
+  inventario propio, en otro lugar de la bolsa o en un casillero de equipo libre. Click derecho o Esc lo
+  devuelve. Un item agarrado del inventario propio se suelta sobre las ventanas del espectro: en un
+  casillero de equipo se lo equipa, en la bolsa va a ese lugar y en el resto de la ventana se lo da.
+- Click derecho en un item de la bolsa: el espectro se lo equipa (lo que tenía va a la bolsa).
+- Click en el zen: pasa al personaje.
+- Click derecho en un item del inventario propio: se lo da al espectro (lo equipa si puede; si no, a la bolsa).
+- Con la ventana del MU Helper abierta para un espectro, los atributos del personaje que piden las skills
+  (nivel, fuerza, agilidad, vitalidad, energía y comando, `+0x0E` a `+0x20`) valen 30000: el espectro tiene
+  sus skills por evolución y la ventana no las muestra en rojo ni las descarta.
+  Tampoco oscuras: el juego las apaga por el arma, el caballo o la party del personaje (Force Wave, Earthshake,
+  Summon...), y eso lo decide el servidor con el equipo del espectro. Force Wave, que no tiene icono en
+  `newui_skill2`, se dibuja con el de Force (también en la lista propia).
+- Pasando el mouse por un item se ve la descripción del juego (`0x007E3CE0`).
+
+En zona segura el espectro queda guardado (no está en el mapa) pero se puede manejar igual.
 
 ```
 [Espectros]
 Enabled=1               ; 0: no se carga espectros.dll
 Alpha=0.5               ; opacidad de los espectros (1: como un jugador)
-Left=10                 ; esquina de la ventana, en coordenadas de 640x480
-Top=40
+InfoLeft=70             ; ventana de datos o helper, en coordenadas de 640x480
+InventoryLeft=260       ; inventario del espectro (el propio del personaje empieza en 450)
+WindowTop=0
 ```
 
 El servidor (vista "Show Spectres View (espectros.dll)", `ShowSpectresViewPlugIn`) manda paquetes que el
@@ -692,9 +719,15 @@ El servidor (vista "Show Spectres View (espectros.dll)", `ShowSpectresViewPlugIn
 - `C1 05 FD 01 [objeto, 2 bytes big endian]`: el objeto es un espectro (se repite cada 2 segundos).
 - `C2 [largo] FD 00` y una entrada por espectro: invocado, nombre, nivel, resets, puntos, estadísticas,
   porcentajes y los 12 items (tipo, los 12 bytes del item y su descripción).
+- `C2 [largo] FD 06 [clase][zen int32][cantidad]` y por item `[casilla][12 bytes]`: la bolsa.
+- `C2 [largo] FD 07 [clase][clase del cliente][257 bytes de configuración del MU Helper][cantidad]` y por skill `[id u16]`: el helper.
 
-La ventana contesta con `/espectro <g|m|e>`, `/espectro reset`, `/espectro equipar <clase> <lugar del
-inventario>`, `/espectro quitar <clase> <casillero>`, `/espectro puntos ...` y `/espectro panel` (al abrirla).
+La ventana contesta con `/espectro <g|m|e>`, `/espectro reset`, `/espectro quitar <clase> <casillero>`,
+`/espectro puntos ...`, `/espectro dar <clase> <lugar del inventario>`, `/espectro sacar <clase> <casilla>|todo`,
+`/espectro usar <clase> <casilla>`, `/espectro zen <clase>`, `/espectro equipar <clase> <lugar del inventario>`,
+`/espectro mover <clase> <desde> <hasta>` (dentro del inventario del espectro), con el lugar donde se soltó como
+último número opcional en `sacar`, `quitar` y `guardar <clase> <lugar del inventario> [casilla]`, y
+`/espectro panel` (al abrirla).
 
 `src/espectros/espectros.cpp`:
 
@@ -704,6 +737,11 @@ inventario>`, `/espectro quitar <clase> <casillero>`, `/espectro puntos ...` y `
 | `0x00860910` | "Mouse sobre la interfaz" | Salto a la DLL: 1 con el mouse sobre la ventana; si no, salta a lo que había (`loot.dll`) o hace lo mismo que la original |
 | `0x00E8C578` | Ventana principal del juego | Shift+S (estados de la tabla de teclas que `camera3d.dll` le pasa en cada paso, después de `0x00791020`) abre o cierra la ventana y Esc la cierra, solo si `GetFocus()` es la ventana principal (no escribiendo en el chat). La tecla se borra de la tabla mientras siga apretada: S sola con el inventario abierto abre la tienda personal |
 | `0x005CF310` | Dibujo 3D de un item (`x, y, ancho, alto, tipo, nivel, exc, ancient, agarrado`), el del item agarrado | Dibuja los items equipados, con la preparación de `0x004D5C60` (vista `0x006363D0`, perspectiva `0x006358A0`, giro de la cámara `0x00635830`) |
+| `0x00E8CB7C`, `0x0095D680`, `0x00960A90`, `0x00960320` | Objeto del MU Helper, opciones por defecto, cargar y escribir la configuración (256 bytes) | Guardar la propia, poner la del espectro y volver a la propia |
+| `0x00D45C20` (entradas 0-3), `0x0085EB00` | Tabla virtual de la ventana del MU Helper (dibujo, paso, mouse, teclado) y mostrar ventana | Mientras trabaja: clase (`CHARACTER +0x13`, atributos `+0x0B`) y skills (atributos `+0x76`, `+0x78`) del espectro |
+| `0x00814A6D` (`MOV [EBP-0x8],0` de `0x00813C70`) | Antes del switch que elige la textura del icono de una skill (`[EBP-0x31]` apagada) | Con un espectro: sin apagar. Force Wave con el icono de Force |
+| `0x007FA86F` | `CALL 0x0095DA50` (guardar y mandar `C2 AE`) de la ventana | Con un espectro: el mismo paquete con la marca `0x10 + espectro` |
+| `0x00814EF0` (PUSH en `0x00813A84` y `0x008122B0`), `0x007F4A10` (PUSH en `0x007F7BD9`) | Dibujos diferidos de la lista de skills y de la ventana del MU Helper (descripción de las skills) | Con un espectro: con sus skills |
 | OBJECT `+0x98` | Alfa del objeto (CHARACTER `+0x308`) | Al empezar cada cuadro (`camera3d.dll`) se baja al de `Alpha` para los espectros; después de la interfaz vuelve al que tenía |
 
 `camera3d.dll` le avisa al empezar cada cuadro, le pasa el teclado en cada paso de lógica y le pregunta antes de equipar un item con click derecho
@@ -773,7 +811,8 @@ carpeta (`src/loadquests.cpp`):
 ```
 [Quests]
 Enabled=1       ; 0: sin signos ni ventana
-TrackerTop=70    ; altura del seguimiento (640x480); va pegado al borde derecho de la pantalla
+TrackerTop=70    ; altura del seguimiento (640x480); va pegado al borde derecho de la pantalla. Con grupo
+                 ;    va debajo de su lista (15 + 27 por miembro, 0x081F6B6C), que si no tapa el boton de minimizar
 TrackerCollapsed=1 ; 1: boton de minimizar (al abrir el juego aparece desplegado; minimizado queda solo el borde
                    ;    dorado, y con el mouse encima se despliega y queda abierto hasta tocar minimizar). 0: siempre desplegado
 MarkSize=1      ; tamaño de los signos (0.5 a 3)
@@ -849,7 +888,7 @@ cl /nologo /O2 /EHsc /LD /MT src\elites\elites.cpp user32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\resets\resets.cpp user32.lib
 cl /nologo /O2 /EHsc /LD /MT src\stacks\stacks.cpp user32.lib
 cl /nologo /O2 /EHsc /LD /MT src\loot\loot.cpp user32.lib opengl32.lib
-cl /nologo /O2 /EHsc /LD /MT src\espectros\espectros.cpp user32.lib opengl32.lib
+cl /nologo /O2 /EHsc /LD /MT src\espectros\espectros.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\cinematicas\cinematicas.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib winmm.lib
 cl /nologo /O2 /EHsc /LD /MT src\tabmap\tabmap.cpp user32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\flight\flight.cpp user32.lib

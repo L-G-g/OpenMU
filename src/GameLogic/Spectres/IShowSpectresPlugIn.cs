@@ -58,4 +58,24 @@ public interface IShowSpectresPlugIn : IViewPlugIn
     /// <param name="reason">Why the player may not duel the rival now, or <c>null</c>.</param>
     /// <returns>The task.</returns>
     ValueTask ShowRivalDialogueAsync(RivalPlayer rival, string title, string text, bool canDuel, string? reason);
+
+    /// <summary>
+    /// Shows the bag of a spectre of the player: the items behind its equipment and its zen.
+    /// </summary>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="money">The zen of the spectre.</param>
+    /// <param name="items">The items of the bag, with their slots in the inventory of the spectre.</param>
+    /// <returns>The task.</returns>
+    ValueTask ShowSpectreBagAsync(SpectreKind kind, int money, IReadOnlyList<Item> items);
+
+    /// <summary>
+    /// Sends the MU Helper configuration of a spectre of the player, its client class and the skills it knows, so that
+    /// the client can open its MU Helper window for the spectre.
+    /// </summary>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="clientClass">The class of the spectre, as the client encodes it.</param>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="skills">The numbers of the skills which the spectre knows.</param>
+    /// <returns>The task.</returns>
+    ValueTask ShowSpectreHelperAsync(SpectreKind kind, byte clientClass, SpectreHelperConfiguration configuration, IReadOnlyList<ushort> skills);
 }
