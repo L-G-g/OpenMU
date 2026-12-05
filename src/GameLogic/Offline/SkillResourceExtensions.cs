@@ -20,7 +20,7 @@ internal static class SkillResourceExtensions
     /// <returns><c>true</c>, if the player has enough resources to cast the skill.</returns>
     internal static bool HasEnoughResources(this Player player, SkillEntry? skillEntry)
     {
-        if (skillEntry?.Skill is not { } skill || player.Attributes is null)
+        if (skillEntry?.Skill is not { } skill || player.Attributes is null || player.IgnoresSkillCosts)
         {
             return true;
         }

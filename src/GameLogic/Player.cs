@@ -1254,6 +1254,13 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     }
 
     /// <summary>
+    /// Gets a value indicating whether the skills of this player cost nothing: a spectre with unlimited mana. Its
+    /// owner picks its skills in its MU Helper, and a low level spectre has less mana or AG than the skills of its
+    /// evolutions cost (e.g. Lightning Shock 115 mana), so it would never cast them and hit with its fists instead.
+    /// </summary>
+    internal bool IgnoresSkillCosts => this is Spectres.SpectrePlayer { Configuration.UnlimitedMana: true };
+
+    /// <summary>
     /// Tries to consume the <see cref="Skill.ConsumeRequirements"/> of a skill.
     /// </summary>
     /// <param name="skillEntry">The skill entry of the skill which should get performed.</param>
@@ -1271,6 +1278,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         if (!this.CompliesRequirements(skill))
         {
             return false;
+        }
+
+        if (this.IgnoresSkillCosts)
+        {
+            return true;
         }
 
         if (skill.ConsumeRequirements.Any(r => this.GetRequiredValue(r, skillEntry) > this.Attributes![r.Attribute]))
