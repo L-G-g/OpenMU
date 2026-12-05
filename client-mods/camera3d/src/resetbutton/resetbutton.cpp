@@ -19,6 +19,7 @@
 //   - Dibujo (0x004D9CCC, despues de la interfaz): dibuja el boton y despues llama a lo que habia.
 //   - Mouse (0x00860998 y el salto en 0x00860910): con el mouse sobre el boton ninguna ventana ni el mundo lo reciben;
 //     el click (al soltar, 0x00790F00) manda /reset.
+//   - Si la ventana de espectros (espectros.dll, funcion EspectrosCovers) tapa el boton, no se dibuja ni toma el mouse.
 //   - El chat se manda con la funcion del juego (0x005BDE40) cuando su espera (0x08793728) lo permite.
 
 #include "../shared.h"
@@ -102,9 +103,41 @@ namespace
         return { g_miniRight - width, g_miniBottom - g_miniSize, width, g_miniSize };
     }
 
+    // La ventana de espectros (espectros.dll) puede tapar el boton: su "Sacar todo" queda justo encima. Entonces el
+    // boton no se dibuja ni toma el click, que es de esa ventana (antes el click reseteaba al personaje).
+    using CoversType = bool(__cdecl*)(float left, float top, float width, float height);
+
+    bool CoveredByOtherWindow(const PeroniaUi::Rect& rect)
+    {
+        static CoversType covers = nullptr;
+        static bool resolved = false;
+        if (!resolved)
+        {
+            if (const HMODULE espectros = GetModuleHandleA("espectros.dll"))
+            {
+                covers = reinterpret_cast<CoversType>(GetProcAddress(espectros, "EspectrosCovers"));
+                resolved = true;
+            }
+        }
+
+        return covers != nullptr && covers(rect.left, rect.top, rect.width, rect.height);
+    }
+
     bool Visible()
     {
-        return g_available && (g_clickTick == 0 || GetTickCount() - g_clickTick > ClickWait);
+        if (!g_available || (g_clickTick != 0 && GetTickCount() - g_clickTick <= ClickWait))
+        {
+            return false;
+        }
+
+        if (g_minimized)
+        {
+            return !CoveredByOtherWindow(MiniRect());
+        }
+
+        const PeroniaUi::Rect button = ButtonRect();
+        const PeroniaUi::Rect minimize = MinimizeRect();
+        return !CoveredByOtherWindow({ button.left, button.top, minimize.Right() - button.left, button.height });
     }
 
     int __cdecl PacketHook(int code, BYTE* packet, int size, int encrypted)
