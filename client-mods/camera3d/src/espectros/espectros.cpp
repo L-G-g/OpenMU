@@ -1,4 +1,4 @@
-// espectros.dll - Ventana de espectros y espectros transparentes para el cliente MU 1.04d con camera3d.dll.
+﻿// espectros.dll - Ventana de espectros y espectros transparentes para el cliente MU 1.04d con camera3d.dll.
 //
 // En OpenMU (plugin "Spectres") cada personaje puede invocar espectros de guerrero, mago, elfa, gladiador, lord,
 // invocadora y peleador: bots que lo siguen, lo buffean y cazan con el. Primero hay que desbloquearlos venciendolos
@@ -301,6 +301,8 @@ namespace
     constexpr float MoneyLeft = 11.0f, MoneyTop = 364.0f, MoneyWidth = 170.0f, MoneyHeight = 26.0f;
     constexpr float MoneyTextLeft = 50.0f, MoneyTextTop = 371.0f;
     constexpr float BottomButtonTop = 391.0f; // los botones de abajo del inventario
+    // La X del marco de arriba (la dibuja la imagen del marco, como en el inventario del juego): tambien cierra.
+    constexpr Rect TopCloseRect = { 166, 4, 18, 18 };
     constexpr int PercentStep = 5;
 
     // Controles de las ventanas. Se arman en cada cuadro segun lo que muestran (BuildControls); el dibujo y el mouse
@@ -316,7 +318,9 @@ namespace
         CtlApply = 40,
         CtlHelper = 41,
         CtlInfoClose = 42,
+        CtlInfoCloseTop = 43,  // la X de arriba a la derecha del marco
         CtlInventoryClose = 90,
+        CtlInventoryCloseTop = 93,
         CtlTakeAll = 91,
         CtlMoney = 92,
         CtlEquip = 100,        // + casillero de equipo
@@ -473,6 +477,7 @@ namespace
     {
         const Spectre& spectre = g_spectres[g_tab];
         AddControl(CtlInfoClose, KindExit, window, { 13, BottomButtonTop, 36, 29 }, nullptr);
+        AddControl(CtlInfoCloseTop, KindArea, window, TopCloseRect, nullptr);
         for (int tab = 0; tab < KindCount; tab++)
         {
             const int row = tab / 4;
@@ -502,6 +507,7 @@ namespace
     {
         const Spectre& spectre = g_spectres[g_tab];
         AddControl(CtlInventoryClose, KindExit, window, { 13, BottomButtonTop, 36, 29 }, nullptr);
+        AddControl(CtlInventoryCloseTop, KindArea, window, TopCloseRect, nullptr);
         AddControl(CtlTakeAll, KindButton, window, { 56, BottomButtonTop + 2, 76, 24 }, "Sacar todo", spectre.summoned && spectre.bagCount > 0);
         AddControl(CtlMoney, KindArea, window, { MoneyLeft, MoneyTop, MoneyWidth, MoneyHeight }, nullptr, spectre.summoned && spectre.money > 0);
         for (int slot = 0; slot < SlotCount; slot++)
@@ -581,6 +587,238 @@ namespace
         return -1;
     }
 
+    // --- Arrastrar items, como en el inventario del juego ---
+    // Un item del espectro (bolsa o equipo) se agarra con el boton izquierdo: apretando y soltando en otro lugar, o con
+    // un click y otro click donde va. Se suelta en el inventario propio (sacar/quitar al casillero elegido), en otro
+    // lugar de la bolsa o en un casillero de equipo (mover). Un item agarrado del inventario propio (el del juego,
+    // 0x09816F7C) que se suelta sobre las ventanas del espectro se le da (dar/guardar/equipar) y vuelve a su lugar con
+    // 0x007DD0E0, como cuando el juego lo devuelve; el servidor lo saca del inventario si lo pudo pasar.
+    constexpr DWORD PickedItemAddress = 0x09816F7C;      // CNewUIPickedItem*: +0x08 grilla de origen, +0x0C el ITEM
+    constexpr DWORD BackupPickedItemFunction = 0x007DD0E0;
+    constexpr DWORD PickedSource = 0x08, PickedItem = 0x0C;
+    constexpr DWORD ItemCellX = 0x43, ItemCellY = 0x44;  // ITEM: casillero en su grilla
+    BYTE* const KeyTable = reinterpret_cast<BYTE*>(0x09816C00); // estados de las teclas del juego
+    constexpr DWORD VtMyInventory = 0x00D46F6C;          // CNewUIMyInventory entre las ventanas del sistema
+    constexpr DWORD WindowVisible = 0x08, InventoryGrids = 0x18;
+    constexpr DWORD GridX = 0x28, GridY = 0x2C, GridColumnsOffset = 0x38, GridRowsOffset = 0x3C;
+    constexpr float OwnInventoryLeft = 640.0f - FrameWidth;
+
+    void QueueChat(const char* text);
+    void ReleaseTooltipItem();
+    void ItemSize(int type, int& width, int& height);
+
+    struct Held
+    {
+        bool active;
+        bool clickMode;  // se agarro con un click: se suelta con el proximo click
+        int kind;
+        int slot;        // lugar del servidor: < 12 equipo, si no bolsa
+        int type;
+        int width;
+        int height;
+        BYTE data[ItemDataLength];
+    };
+
+    Held g_held = {};
+    bool g_ignoreRelease = false; // se solto al apretar: el soltar que sigue no es un click
+
+    bool IsLeftPressed()
+    {
+        return KeyTable[VK_LBUTTON] == KeyPressed;
+    }
+
+    // La ventana del inventario propio, si esta abierta.
+    DWORD OwnInventory()
+    {
+        if ((*reinterpret_cast<DWORD*>(UiSystemReady) & 1) == 0)
+        {
+            return 0;
+        }
+
+        for (DWORD offset = 4; offset < 0x400; offset += 4)
+        {
+            const DWORD window = *reinterpret_cast<DWORD*>(UiSystem + offset);
+            if (window >= 0x10000 && *reinterpret_cast<DWORD*>(window) == VtMyInventory)
+            {
+                return *reinterpret_cast<BYTE*>(window + WindowVisible) != 0 ? window : 0;
+            }
+        }
+
+        return 0;
+    }
+
+    // Casillero de arriba a la izquierda para un item de ese tamano soltado con el mouse en su centro, o false.
+    bool DropCell(float gridLeft, float gridTop, int columns, int rows, int width, int height, int& column, int& row)
+    {
+        const float x = MouseXf() - gridLeft;
+        const float y = MouseYf() - gridTop;
+        if (x < 0 || y < 0 || x >= columns * CellSize || y >= rows * CellSize)
+        {
+            return false;
+        }
+
+        column = static_cast<int>(floorf((x - width * CellSize / 2) / CellSize + 0.5f));
+        row = static_cast<int>(floorf((y - height * CellSize / 2) / CellSize + 0.5f));
+        column = column < 0 ? 0 : (column > columns - width ? columns - width : column);
+        row = row < 0 ? 0 : (row > rows - height ? rows - height : row);
+        return column >= 0 && row >= 0;
+    }
+
+    // Casillero de equipo bajo el mouse en el inventario del espectro, o -1.
+    int HitEquipSlot()
+    {
+        const Rect window = InventoryWindow();
+        for (int slot = 0; slot < SlotCount; slot++)
+        {
+            const Rect& rect = SlotRect[slot];
+            if (Inside({ window.left + rect.left, window.top + rect.top, rect.width, rect.height }, MouseXf(), MouseYf()))
+            {
+                return slot;
+            }
+        }
+
+        return -1;
+    }
+
+    bool MouseOverBagGrid(int width, int height, int& target)
+    {
+        const Rect window = InventoryWindow();
+        int column;
+        int row;
+        if (!InventoryShown() || !DropCell(window.left + GridLeft, window.top + GridTop, GridColumns, GridRows, width, height, column, row))
+        {
+            return false;
+        }
+
+        target = SlotCount + row * GridColumns + column;
+        return true;
+    }
+
+    void CancelHeld()
+    {
+        g_held.active = false;
+    }
+
+    // Agarra el item del espectro bajo el mouse, si hay uno.
+    bool PickSpectreItem()
+    {
+        const Spectre& spectre = g_spectres[g_tab];
+        if (!spectre.summoned || !InventoryShown())
+        {
+            return false;
+        }
+
+        Held held = {};
+        const int bagItem = HitBagItem();
+        const int equip = bagItem < 0 ? HitEquipSlot() : -1;
+        if (bagItem >= 0)
+        {
+            const BagItem& item = spectre.bag[bagItem];
+            held = { true, false, g_tab, item.slot, item.type, item.width, item.height };
+            memcpy(held.data, item.data, ItemDataLength);
+        }
+        else if (equip >= 0 && spectre.items[equip].present)
+        {
+            const Item& item = spectre.items[equip];
+            int width;
+            int height;
+            ItemSize(item.type, width, height);
+            held = { true, false, g_tab, equip, item.type, width, height };
+            memcpy(held.data, item.data, ItemDataLength);
+        }
+        else
+        {
+            return false;
+        }
+
+        g_held = held;
+        ReleaseTooltipItem();
+        return true;
+    }
+
+    // Suelta el item agarrado del espectro donde esta el mouse.
+    void DropSpectreItem()
+    {
+        const Held held = g_held;
+        CancelHeld();
+        const char* kind = KindCommand[held.kind];
+        const bool fromEquip = held.slot < SlotCount;
+        char text[96] = {};
+        int target;
+        const DWORD inventory = OwnInventory();
+        if (inventory != 0 && MouseXf() >= OwnInventoryLeft)
+        {
+            // Al inventario propio: al casillero elegido, o al primero libre si se solto fuera de la grilla.
+            const DWORD grid = *reinterpret_cast<DWORD*>(inventory + InventoryGrids);
+            int column;
+            int row;
+            const bool cell = grid != 0 && DropCell(static_cast<float>(*reinterpret_cast<int*>(grid + GridX)),
+                static_cast<float>(*reinterpret_cast<int*>(grid + GridY)), *reinterpret_cast<int*>(grid + GridColumnsOffset),
+                *reinterpret_cast<int*>(grid + GridRowsOffset), held.width, held.height, column, row);
+            const char* command = fromEquip ? "quitar" : "sacar";
+            if (cell)
+            {
+                sprintf_s(text, "/espectro %s %s %d %d", command, kind, held.slot, SlotCount + row * 8 + column);
+            }
+            else
+            {
+                sprintf_s(text, "/espectro %s %s %d", command, kind, held.slot);
+            }
+        }
+        else if (g_open && held.kind == g_tab && InventoryShown() && Inside(InventoryWindow(), MouseXf(), MouseYf()))
+        {
+            const int equip = HitEquipSlot();
+            if (equip >= 0 && equip != held.slot)
+            {
+                sprintf_s(text, "/espectro mover %s %d %d", kind, held.slot, equip);
+            }
+            else if (equip < 0 && MouseOverBagGrid(held.width, held.height, target) && target != held.slot)
+            {
+                sprintf_s(text, "/espectro mover %s %d %d", kind, held.slot, target);
+            }
+        }
+
+        if (text[0] != '\0')
+        {
+            QueueChat(text);
+        }
+    }
+
+    // El item agarrado del inventario propio, soltado sobre las ventanas del espectro.
+    void DropOwnItem(DWORD picked)
+    {
+        const DWORD inventory = OwnInventory();
+        const DWORD source = *reinterpret_cast<DWORD*>(picked + PickedSource);
+        const BYTE* item = *reinterpret_cast<BYTE**>(picked + PickedItem);
+        if (inventory == 0 || item == nullptr || source == 0 || source != *reinterpret_cast<DWORD*>(inventory + InventoryGrids))
+        {
+            return; // solo items de la grilla del inventario (no los equipados del personaje)
+        }
+
+        const int inventorySlot = SlotCount + item[ItemCellY] * 8 + item[ItemCellX];
+        const char* kind = KindCommand[g_tab];
+        char text[96];
+        int target;
+        int width;
+        int height;
+        ItemSize(*reinterpret_cast<const short*>(item), width, height); // ITEM: +0 el tipo
+        if (InventoryShown() && HitEquipSlot() >= 0)
+        {
+            sprintf_s(text, "/espectro equipar %s %d", kind, inventorySlot);
+        }
+        else if (MouseOverBagGrid(width, height, target))
+        {
+            sprintf_s(text, "/espectro guardar %s %d %d", kind, inventorySlot, target);
+        }
+        else
+        {
+            sprintf_s(text, "/espectro dar %s %d", kind, inventorySlot);
+        }
+
+        QueueChat(text);
+        reinterpret_cast<void(__cdecl*)()>(BackupPickedItemFunction)();
+    }
+
     // --- Chat ---
     void QueueChat(const char* text)
     {
@@ -610,6 +848,7 @@ namespace
         }
         else
         {
+            CancelHeld();
             ReleaseTooltipItem();
         }
     }
@@ -977,6 +1216,14 @@ namespace
     WindowMethod g_helperMethods[4] = {};
     BYTE g_ownHelper[HelperSendLength];    // la configuracion propia mientras tanto
 
+    // Los requisitos de las skills (nivel, fuerza, agilidad, vitalidad, energia y comando: atributos +0x0E, +0x18 a
+    // +0x20; 0x00813C70 dibuja la skill roja y 0x004AD0E0 la descarta) son los del personaje: el espectro tiene sus
+    // skills por evolucion, asi que mientras tanto valen lo suficiente para cualquier skill. 0x004AD0E0 lee los mismos
+    // atributos desde 0x08128AC4. Se suman los bonus (+0x32 a +0x3E) como short: no pasar de 32767.
+    constexpr DWORD AttributesPointer2 = 0x08128AC4;
+    constexpr int RequirementOffsets[6] = { 0x0E, 0x18, 0x1A, 0x1C, 0x1E, 0x20 };
+    constexpr WORD RequirementValue = 30000;
+
     struct HelperSwap
     {
         int depth;
@@ -985,9 +1232,38 @@ namespace
         BYTE heroClass;
         BYTE skillCount;
         WORD skills[AttributeSkillSlots];
+        WORD requirements[2][6];
     };
 
     HelperSwap g_swap = {};
+
+    // Pone (o devuelve) los atributos de los requisitos en las dos copias de los atributos.
+    void SwapRequirements(bool in)
+    {
+        BYTE* const sources[2] = { *reinterpret_cast<BYTE**>(AttributesPointer),
+            *reinterpret_cast<BYTE**>(AttributesPointer2) };
+        for (int s = 0; s < 2; s++)
+        {
+            if (sources[s] == nullptr || (s == 1 && sources[1] == sources[0]))
+            {
+                continue;
+            }
+
+            for (int i = 0; i < 6; i++)
+            {
+                WORD* const value = reinterpret_cast<WORD*>(sources[s] + RequirementOffsets[i]);
+                if (in)
+                {
+                    g_swap.requirements[s][i] = *value;
+                    *value = RequirementValue;
+                }
+                else
+                {
+                    *value = g_swap.requirements[s][i];
+                }
+            }
+        }
+    }
 
     DWORD Ui()
     {
@@ -1026,6 +1302,7 @@ namespace
         attributes[0x76] = static_cast<BYTE>(spectre.skillCount);
         memset(attributes + 0x78, 0, sizeof(g_swap.skills));
         memcpy(attributes + 0x78, spectre.skills, spectre.skillCount * sizeof(WORD));
+        SwapRequirements(true);
     }
 
     void SwapOut()
@@ -1046,6 +1323,7 @@ namespace
         hero[0x13] = g_swap.heroClass;
         attributes[0x76] = g_swap.skillCount;
         memcpy(attributes + 0x78, g_swap.skills, sizeof(g_swap.skills));
+        SwapRequirements(false);
     }
 
     // Llama a un metodo de la ventana del MU Helper con la clase y las skills del espectro.
@@ -1310,13 +1588,13 @@ namespace
             sprintf_s(text, "/espectro zen %s", kind);
             QueueChat(text);
         }
-        else if (id == CtlInfoClose || id == CtlInventoryClose)
+        else if (id == CtlInfoClose || id == CtlInventoryClose || id == CtlInfoCloseTop || id == CtlInventoryCloseTop)
         {
             SetOpen(false);
         }
     }
 
-    // Click sobre un item de la bolsa: el izquierdo lo pasa al inventario propio, el derecho se lo equipa al espectro.
+    // Click sobre un item de la bolsa: el derecho se lo equipa al espectro (el izquierdo lo agarra, ver Held).
     void ClickBagItem(int index, bool right)
     {
         char text[64];
@@ -1350,32 +1628,83 @@ namespace
             return 1;
         }
 
-        g_mouseOver = MouseOverPanel();
+        if (g_held.active && (!g_open || !g_spectres[g_held.kind].summoned))
+        {
+            CancelHeld();
+        }
+
+        // Con un item del espectro agarrado, el mouse es de estas ventanas en toda la pantalla (como con el item
+        // agarrado del juego): el personaje no camina y las otras ventanas no reciben el click.
+        g_mouseOver = g_held.active || MouseOverPanel();
         if (!g_mouseOver)
         {
+            g_ignoreRelease = false;
             return g_nextMouse(manager, unused);
         }
 
         // El mouse es de estas ventanas: ninguna otra lo tiene.
         *reinterpret_cast<DWORD*>(manager + WindowManagerMouse) = 0;
+        const bool press = IsLeftPressed();
         const bool left = reinterpret_cast<KeyStateType>(IsReleaseFunction)(VK_LBUTTON);
         const bool right = reinterpret_cast<KeyStateType>(IsReleaseFunction)(VK_RBUTTON);
-        if (left || right)
+        const DWORD picked = *reinterpret_cast<DWORD*>(PickedItemAddress);
+        BuildControls();
+        if (g_held.active)
         {
-            BuildControls();
-            const int bagItem = HitBagItem();
-            if (bagItem >= 0)
+            if (right)
             {
-                ClickBagItem(bagItem, right);
+                CancelHeld();
+            }
+            else if (press && g_held.clickMode)
+            {
+                DropSpectreItem();
+                g_ignoreRelease = true;
             }
             else if (left)
             {
-                Click(HitControl());
+                // Soltar sobre el mismo item: se agarro con un click y se suelta con el proximo.
+                const int bagItem = HitBagItem();
+                const int equip = bagItem < 0 ? HitEquipSlot() : -1;
+                const int under = bagItem >= 0 ? g_spectres[g_tab].bag[bagItem].slot : equip;
+                if (under == g_held.slot && g_held.kind == g_tab)
+                {
+                    g_held.clickMode = true;
+                }
+                else
+                {
+                    DropSpectreItem();
+                }
             }
-
-            g_mouseOver = MouseOverPanel();
+        }
+        else if (picked != 0)
+        {
+            if (left)
+            {
+                DropOwnItem(picked);
+            }
+        }
+        else if (press && PickSpectreItem())
+        {
+            g_ignoreRelease = false;
+        }
+        else if (left && g_ignoreRelease)
+        {
+            g_ignoreRelease = false;
+        }
+        else if (right && HitBagItem() >= 0)
+        {
+            ClickBagItem(HitBagItem(), true);
+        }
+        else if (left)
+        {
+            const int id = HitControl();
+            if (id < CtlEquip || id >= CtlEquip + SlotCount)
+            {
+                Click(id); // los casilleros de equipo se arrastran
+            }
         }
 
+        g_mouseOver = g_held.active || MouseOverPanel();
         return 1;
     }
 
@@ -1428,6 +1757,11 @@ namespace
         {
             g_suppressedKey = VK_ESCAPE;
             g_storyOpen = false;
+        }
+        else if (g_held.active && keyStates[VK_ESCAPE] == KeyPressed)
+        {
+            g_suppressedKey = VK_ESCAPE;
+            CancelHeld();
         }
         else if (g_open && keyStates[VK_ESCAPE] == KeyPressed)
         {
@@ -1769,7 +2103,7 @@ namespace
         for (int slot = 0; slot < SlotCount; slot++)
         {
             const Item& item = spectre.items[slot];
-            if (!item.present)
+            if (!item.present || (g_held.active && g_held.kind == g_tab && g_held.slot == slot))
             {
                 continue;
             }
@@ -1783,9 +2117,38 @@ namespace
         for (int i = 0; i < spectre.bagCount; i++)
         {
             const BagItem& item = spectre.bag[i];
+            if (g_held.active && g_held.kind == g_tab && g_held.slot == item.slot)
+            {
+                continue;
+            }
+
             const Rect rect = BagItemRect(item);
             reinterpret_cast<RenderItem3DType>(RenderItem3DFunction)(rect.left, rect.top, rect.width, rect.height,
                 item.type, item.data[1], item.data[3] & 0x3F, item.data[4], false);
+        }
+
+        // El item agarrado sigue al mouse, centrado, como el del juego.
+        if (g_held.active)
+        {
+            const float width = g_held.width * CellSize;
+            const float height = g_held.height * CellSize;
+            reinterpret_cast<RenderItem3DType>(RenderItem3DFunction)(MouseXf() - width / 2, MouseYf() - height / 2,
+                width, height, g_held.type, g_held.data[1], g_held.data[3] & 0x3F, g_held.data[4], true);
+        }
+
+        // El item agarrado del inventario propio: el juego lo dibuja antes, debajo de estas ventanas.
+        const BYTE* picked = *reinterpret_cast<BYTE**>(PickedItemAddress);
+        const BYTE* pickedItem = picked != nullptr ? *reinterpret_cast<BYTE* const*>(picked + PickedItem) : nullptr;
+        if (pickedItem != nullptr && MouseOverPanel())
+        {
+            const int type = *reinterpret_cast<const short*>(pickedItem); // ITEM: +0 el tipo
+            int columns;
+            int rows;
+            ItemSize(type, columns, rows);
+            const float width = columns * CellSize;
+            const float height = rows * CellSize;
+            reinterpret_cast<RenderItem3DType>(RenderItem3DFunction)(MouseXf() - width / 2, MouseYf() - height / 2,
+                width, height, type, 0, 0, 0, true);
         }
 
         glMatrixMode(GL_PROJECTION);
@@ -2003,7 +2366,7 @@ namespace
 
     void DrawHoveredTooltip(int hover)
     {
-        if (!InventoryShown())
+        if (!InventoryShown() || g_held.active || *reinterpret_cast<DWORD*>(PickedItemAddress) != 0)
         {
             ReleaseTooltipItem();
             return;

@@ -685,10 +685,17 @@ personaje tiene la clase y las skills del espectro, al guardar va al espectro (`
 `0x10 + espectro`) y al cerrarla vuelve la configuración propia. A la derecha, su inventario
 con el mismo diseño que el del personaje (siluetas del equipo, bolsa de 8x8 y zen):
 
-- Click izquierdo en un item equipado o de la bolsa: pasa al inventario propio.
+- Los items se arrastran como en el inventario del personaje: un item equipado o de la bolsa se agarra
+  (apretando y soltando en otro lado, o con un click y otro click donde va) y se suelta en un casillero del
+  inventario propio, en otro lugar de la bolsa o en un casillero de equipo libre. Click derecho o Esc lo
+  devuelve. Un item agarrado del inventario propio se suelta sobre las ventanas del espectro: en un
+  casillero de equipo se lo equipa, en la bolsa va a ese lugar y en el resto de la ventana se lo da.
 - Click derecho en un item de la bolsa: el espectro se lo equipa (lo que tenía va a la bolsa).
 - Click en el zen: pasa al personaje.
 - Click derecho en un item del inventario propio: se lo da al espectro (lo equipa si puede; si no, a la bolsa).
+- Con la ventana del MU Helper abierta para un espectro, los atributos del personaje que piden las skills
+  (nivel, fuerza, agilidad, vitalidad, energía y comando, `+0x0E` a `+0x20`) valen 30000: el espectro tiene
+  sus skills por evolución y la ventana no las muestra en rojo ni las descarta.
 - Pasando el mouse por un item se ve la descripción del juego (`0x007E3CE0`).
 
 En zona segura el espectro queda guardado (no está en el mapa) pero se puede manejar igual.
@@ -713,7 +720,9 @@ El servidor (vista "Show Spectres View (espectros.dll)", `ShowSpectresViewPlugIn
 
 La ventana contesta con `/espectro <g|m|e>`, `/espectro reset`, `/espectro quitar <clase> <casillero>`,
 `/espectro puntos ...`, `/espectro dar <clase> <lugar del inventario>`, `/espectro sacar <clase> <casilla>|todo`,
-`/espectro usar <clase> <casilla>`, `/espectro zen <clase>` y
+`/espectro usar <clase> <casilla>`, `/espectro zen <clase>`, `/espectro equipar <clase> <lugar del inventario>`,
+`/espectro mover <clase> <desde> <hasta>` (dentro del inventario del espectro), con el lugar donde se soltó como
+último número opcional en `sacar`, `quitar` y `guardar <clase> <lugar del inventario> [casilla]`, y
 `/espectro panel` (al abrirla).
 
 `src/espectros/espectros.cpp`:
@@ -797,7 +806,8 @@ carpeta (`src/loadquests.cpp`):
 ```
 [Quests]
 Enabled=1       ; 0: sin signos ni ventana
-TrackerTop=70    ; altura del seguimiento (640x480); va pegado al borde derecho de la pantalla
+TrackerTop=70    ; altura del seguimiento (640x480); va pegado al borde derecho de la pantalla. Con grupo
+                 ;    va debajo de su lista (15 + 27 por miembro, 0x081F6B6C), que si no tapa el boton de minimizar
 TrackerCollapsed=1 ; 1: boton de minimizar (al abrir el juego aparece desplegado; minimizado queda solo el borde
                    ;    dorado, y con el mouse encima se despliega y queda abierto hasta tocar minimizar). 0: siempre desplegado
 MarkSize=1      ; tamaño de los signos (0.5 a 3)
