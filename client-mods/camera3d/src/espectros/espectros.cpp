@@ -49,12 +49,14 @@
 #include "../ui/peroniaui.h"
 
 #include <GL/gl.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include <deque>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -106,7 +108,7 @@ namespace
     // --- Paquetes ---
     constexpr int CodeSpectres = 0xFD;
     constexpr BYTE SubCodePanel = 0x00, SubCodeSpectre = 0x01, SubCodeStory = 0x02, SubCodeTitle = 0x03;
-    constexpr BYTE SubCodeBag = 0x06, SubCodeHelper = 0x07;
+    constexpr BYTE SubCodeBag = 0x06, SubCodeHelper = 0x07, SubCodeRelease = 0x08, SubCodeSpots = 0x09;
     constexpr int BagHeaderLength = 11;                 // C2, largo (2), FD, 06, clase, zen (4), cantidad
     constexpr int BagItemLength = 1 + 12;               // lugar y los datos del item
     constexpr int BagCells = 64;
@@ -197,6 +199,7 @@ namespace
         int stats[StatCount];
         int percentages[StatCount];
         int victories; // 0 bloqueado, 1 desbloqueado, 2 a 9 evoluciones 1 a 8
+        int release;   // ReleaseAllowed (tiene los resets para liberarlo) | ReleaseActive (esta liberado)
         Item items[SlotCount];
         BagItem bag[BagCells];
         int bagCount;
@@ -316,6 +319,7 @@ namespace
         CtlTab = 0,            // + espectro
         CtlSummon = 10,
         CtlReset = 11,
+        CtlRelease = 12,       // Liberar (o Mover, si ya esta liberado): abre el mapa de la liberacion
         CtlMinus = 20,         // + estadistica
         CtlPlus = 30,          // + estadistica
         CtlApply = 40,
@@ -327,6 +331,12 @@ namespace
         CtlTakeAll = 91,
         CtlMoney = 92,
         CtlEquip = 100,        // + casillero de equipo
+        CtlMapRow = 200,       // + fila visible de la lista de mapas de la liberacion
+        CtlMapUp = 240,
+        CtlMapDown = 241,
+        CtlMinimap = 242,
+        CtlReleaseSend = 243,
+        CtlReleaseClose = 244,
     };
 
     enum ControlKind
@@ -352,6 +362,20 @@ namespace
     constexpr int MaxControls = 80;
     Control g_controls[MaxControls];
     int g_controlCount = 0;
+
+    // --- Liberacion (liberacion.inl): el mapa donde se elige a que spot va un espectro liberado ---
+    constexpr int ReleaseAllowed = 1, ReleaseActive = 2;
+    bool g_releaseOpen = false;
+    bool MouseOverRelease();
+    void BuildReleaseControls();
+    void OpenRelease(int kind);
+    void CloseRelease();
+    void ClickRelease(int id);
+    void ReadRelease(const BYTE* packet, int size);
+    void ReadSpots(const BYTE* packet, int size);
+    void DrawReleaseBack(int hover);
+    void DrawReleaseTexts(int hover);
+    const char* ReleasedMapName(int kind);
 
     bool Inside(const Rect& rect, float x, float y)
     {
@@ -382,12 +406,13 @@ namespace
     // MU Helper se abre en ese lugar.
     bool InventoryShown()
     {
-        return g_helperKind < 0;
+        return g_helperKind < 0 && !g_releaseOpen;
     }
 
     bool MouseOverPanel()
     {
-        return g_open && (Inside(InfoWindow(), MouseXf(), MouseYf()) || (InventoryShown() && Inside(InventoryWindow(), MouseXf(), MouseYf())));
+        return g_open && (Inside(InfoWindow(), MouseXf(), MouseYf()) || (InventoryShown() && Inside(InventoryWindow(), MouseXf(), MouseYf()))
+            || MouseOverRelease());
     }
 
     float StoryHeight()
@@ -489,7 +514,8 @@ namespace
             AddControl(CtlTab + tab, KindTabButton, window, { left, 36.0f + row * 25.0f, 35, 23 }, nullptr, true, tab == g_tab);
         }
 
-        AddControl(CtlSummon, KindButton, window, { 26, 124, 64, 24 }, spectre.summoned ? "Retirar" : "Invocar", !IsLocked(g_tab));
+        const bool released = spectre.summoned && (spectre.release & ReleaseActive) != 0;
+        AddControl(CtlSummon, KindButton, window, { 26, 124, 64, 24 }, released ? "Traer" : spectre.summoned ? "Retirar" : "Invocar", !IsLocked(g_tab));
         AddControl(CtlReset, KindButton, window, { 100, 124, 64, 24 }, "Reset", spectre.summoned);
         if (spectre.summoned)
         {
@@ -501,6 +527,8 @@ namespace
             }
 
             AddControl(CtlApply, KindButton, window, { 100, 264, 64, 24 }, "Aplicar", g_editing[g_tab] && EditTotal(g_tab) == 100);
+            AddControl(CtlRelease, KindButton, window, { 100, 290, 64, 24 }, released ? "Mover" : "Liberar",
+                (spectre.release & (ReleaseAllowed | ReleaseActive)) != 0 && g_helperKind < 0);
             AddControl(CtlHelper, KindButton, window, { (FrameWidth - 108) / 2, 320, 108, 29 }, g_helperKind == g_tab ? "Helper abierto" : "Helper",
                 spectre.helperReceived && g_gameHelperReady);
         }
@@ -527,6 +555,8 @@ namespace
         {
             BuildInventoryControls(InventoryWindow());
         }
+
+        BuildReleaseControls();
     }
 
     // Control bajo el mouse, o CtlNone.
@@ -853,6 +883,7 @@ namespace
         {
             CancelHeld();
             ReleaseTooltipItem();
+            CloseRelease();
         }
     }
 
@@ -884,6 +915,7 @@ namespace
         }
 
         spectre.victories = entry[VictoriesOffset];
+        spectre.release = entry[VictoriesOffset + 1];
 
         for (int slot = 0; slot < SlotCount; slot++)
         {
@@ -1059,6 +1091,18 @@ namespace
         if (packet[0] == 0xC2 && size >= 5 && packet[4] == SubCodeHelper)
         {
             ReadHelper(packet, size);
+            return;
+        }
+
+        if (packet[0] == 0xC2 && size >= 5 && packet[4] == SubCodeRelease)
+        {
+            ReadRelease(packet, size);
+            return;
+        }
+
+        if (packet[0] == 0xC2 && size >= 5 && packet[4] == SubCodeSpots)
+        {
+            ReadSpots(packet, size);
             return;
         }
 
@@ -1597,10 +1641,15 @@ namespace
 
         char text[96];
         const char* kind = KindCommand[g_tab];
-        if (id >= CtlTab && id < CtlTab + KindCount)
+        if (id >= CtlMapRow)
+        {
+            ClickRelease(id);
+        }
+        else if (id >= CtlTab && id < CtlTab + KindCount)
         {
             g_tab = id - CtlTab;
             ReleaseTooltipItem();
+            CloseRelease();
         }
         else if (id >= CtlEquip && id < CtlEquip + SlotCount)
         {
@@ -1644,7 +1693,12 @@ namespace
         }
         else if (id == CtlHelper)
         {
+            CloseRelease();
             OpenGameHelper(g_tab);
+        }
+        else if (id == CtlRelease)
+        {
+            OpenRelease(g_tab);
         }
         else if (id == CtlTakeAll)
         {
@@ -2204,6 +2258,8 @@ namespace
             DrawInventoryImages(InventoryWindow(), hover);
         }
 
+        DrawReleaseBack(hover);
+
         for (int i = 0; i < g_controlCount; i++)
         {
             DrawControlImages(g_controls[i], hover);
@@ -2375,6 +2431,11 @@ namespace
             Text(spectre.name, 0, InfoTop, FrameWidth, SortCenter, gold, true);
             sprintf_s(text, "Nivel %d  Resets %d  E%d", spectre.level, spectre.resets, spectre.victories - 1);
             Text(text, 0, InfoTop + 14, FrameWidth, SortCenter, white, false);
+            if ((spectre.release & ReleaseActive) != 0)
+            {
+                sprintf_s(text, "Liberado en %s", ReleasedMapName(g_tab));
+                Text(text, 0, InfoTop + 26, FrameWidth, SortCenter, Color(200, 140, 255), false);
+            }
         }
         else
         {
@@ -2403,8 +2464,8 @@ namespace
         Text(text, 24, 270, 70, SortLeft, total == 100 ? white : Color(255, 90, 90), false);
         if (spectre.points > 0)
         {
-            sprintf_s(text, "Puntos sin usar: %d", spectre.points);
-            Text(text, 24, 294, 150, SortLeft, gray, false);
+            sprintf_s(text, "Puntos: %d", spectre.points);
+            Text(text, 24, 296, 75, SortLeft, gray, false);
         }
 
         Text("Click derecho en tu inventario:", 0, 358, FrameWidth, SortCenter, gray, false);
@@ -2478,6 +2539,7 @@ namespace
         }
 
         DrawTabName(hover);
+        DrawReleaseTexts(hover);
 
         *reinterpret_cast<DWORD*>(renderer + 0x10) = savedText;
         *reinterpret_cast<DWORD*>(renderer + 0x14) = savedBackground;
@@ -2711,6 +2773,8 @@ namespace
         return WriteCode(callSite, call, sizeof(call));
     }
 
+#include "liberacion.inl"
+
     float ReadFloat(const char* iniPath, const char* key, float fallback)
     {
         char text[32];
@@ -2732,6 +2796,7 @@ extern "C" __declspec(dllexport) bool StartEspectros(const EspectrosHost* host)
     g_infoLeft = ReadFloat(host->iniPath, "InfoLeft", g_infoLeft);
     g_inventoryLeft = ReadFloat(host->iniPath, "InventoryLeft", g_inventoryLeft);
     g_windowTop = ReadFloat(host->iniPath, "WindowTop", g_windowTop);
+    g_releaseMapFlip = GetPrivateProfileIntA("Espectros", "ReleaseMapFlip", 0, host->iniPath) != 0;
 
     // El reparto de paquetes, el dibujo y el mouse pueden estar redirigidos por otras DLL: se encadena a lo que haya.
     const DWORD dispatch = CallTarget(DispatchCallSite);
