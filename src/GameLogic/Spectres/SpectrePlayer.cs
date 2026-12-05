@@ -58,6 +58,18 @@ public sealed class SpectrePlayer : OfflinePlayer, IPlayerSurrogate, ISpectreCha
     public bool IsParked { get; private set; }
 
     /// <summary>
+    /// Gets where the spectre farms on its own, after its owner released it (see <see cref="SpectreRelease"/>);
+    /// <c>null</c>, while it follows its owner.
+    /// </summary>
+    public SpectreReleaseTarget? ReleaseTarget { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the spectre was released: it left the party of its owner and farms on its own
+    /// at <see cref="ReleaseTarget"/>, until its owner calls it back.
+    /// </summary>
+    public bool IsReleased => this.ReleaseTarget is not null;
+
+    /// <summary>
     /// Gets or sets the configuration of the spectres.
     /// </summary>
     internal SpectreConfiguration Configuration { get; set; }
@@ -72,6 +84,13 @@ public sealed class SpectrePlayer : OfflinePlayer, IPlayerSurrogate, ISpectreCha
     /// <inheritdoc />
     internal override IEnumerable<IAttackable> GetSupportTargets()
     {
+        if (this.IsReleased)
+        {
+            // Away from its owner, it only buffs and heals itself.
+            yield return this;
+            yield break;
+        }
+
         yield return this.Owner;
         foreach (var spectre in SpectreFeaturePlugIn.GetSpectres(this.Owner))
         {
@@ -129,6 +148,41 @@ public sealed class SpectrePlayer : OfflinePlayer, IPlayerSurrogate, ISpectreCha
             Y1 = (byte)Math.Max(position.Y - 1, 0),
             Y2 = (byte)Math.Min(position.Y + 1, byte.MaxValue),
         }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends the spectre to farm on its own at the target: it leaves the party of its owner. Has to run within the tick of the spectre.
+    /// </summary>
+    /// <param name="target">The target.</param>
+    /// <returns>The task.</returns>
+    internal async ValueTask ReleaseToAsync(SpectreReleaseTarget target)
+    {
+        // Released first, so that the maintenance (SpectreFeaturePlugIn.ExecuteTaskAsync) doesn't take it for a
+        // following spectre which left the party.
+        this.ReleaseTarget = target;
+        await SpectreParty.LeaveAsync(this).ConfigureAwait(false);
+        this.IsParked = false;
+        this.HuntingOrigin = target.Position;
+        await this.WarpToAsync(target.CreateGate()).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Ends the release: the spectre follows its owner again. Has to run within the tick of the spectre.
+    /// When the owner is in a safezone, the spectre waits outside of any map, like the other spectres.
+    /// </summary>
+    /// <returns>The task.</returns>
+    internal async ValueTask ReturnToOwnerAsync()
+    {
+        this.ReleaseTarget = null;
+        if (this.Owner.IsAtSafezone() || this.Owner.CurrentMap is null)
+        {
+            this.IsParked = false;
+            await this.ParkAsync().ConfigureAwait(false);
+            return;
+        }
+
+        this.IsParked = true;
+        await this.UnparkAsync().ConfigureAwait(false);
     }
 
     /// <inheritdoc />

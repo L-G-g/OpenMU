@@ -38,6 +38,14 @@ public class SpectreConfiguration
     public bool UnlimitedMana { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets the resets which a spectre needs, so that its owner can release it: it leaves the party and farms
+    /// on its own at a monster spot of a hunting map (see <see cref="SpectreRelease"/>). 0 means no release.
+    /// </summary>
+    [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.SpectreConfiguration_ReleaseRequiredResets_Name), Description = nameof(PlugInResources.SpectreConfiguration_ReleaseRequiredResets_Description))]
+    [Range(0, 10000)]
+    public int ReleaseRequiredResets { get; set; } = 300;
+
+    /// <summary>
     /// Gets or sets the designation of the NPC which tells the story of the spectres and lets the players enter the spectre hub.
     /// </summary>
     [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.SpectreConfiguration_GuardianDesignation_Name), Description = nameof(PlugInResources.SpectreConfiguration_GuardianDesignation_Description))]

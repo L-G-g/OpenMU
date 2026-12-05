@@ -291,8 +291,9 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
     {
         // A spectre is a player on its own, but it hunts for its owner (see Spectres.SpectrePlayer).
         // The raven of a spectre hunts for the spectre, so for the owner of the spectre, too.
-        var target = attacker is IPlayerSurrogate surrogate ? surrogate.Owner : attacker as Player;
-        while (target is IPlayerSurrogate { Owner: { } owner } && !ReferenceEquals(owner, target))
+        // A released spectre hunts for itself: it gets the experience and the drops (see Spectres.SpectreRelease).
+        var target = attacker is IPlayerSurrogate surrogate and not Spectres.SpectrePlayer { IsReleased: true } ? surrogate.Owner : attacker as Player;
+        while (target is IPlayerSurrogate { Owner: { } owner } and not Spectres.SpectrePlayer { IsReleased: true } && !ReferenceEquals(owner, target))
         {
             target = owner;
         }

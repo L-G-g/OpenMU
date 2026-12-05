@@ -212,6 +212,16 @@ internal sealed class SpectreIntelligence : AsyncDisposable
             await this.ShowSpectreAsync().ConfigureAwait(false);
         }
 
+        if (spectre.ReleaseTarget is { } release)
+        {
+            if (spectre.PlayerState.CurrentState == PlayerState.EnteredWorld && spectre.IsAlive && !spectre.IsTeleporting)
+            {
+                await this.FarmAsync(release).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
         if (spectre.PlayerState.CurrentState != PlayerState.EnteredWorld
             || owner.PlayerState.CurrentState != PlayerState.EnteredWorld
             || owner.CurrentMap is not { } ownerMap
@@ -280,6 +290,86 @@ internal sealed class SpectreIntelligence : AsyncDisposable
         {
             await this.WalkToOwnerAsync(ownerMap).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// The tick of a released spectre: it hunts around the coordinate where its owner sent it, with its helper, and
+    /// walks back there when it went too far away.
+    /// </summary>
+    private async ValueTask FarmAsync(SpectreReleaseTarget release)
+    {
+        var spectre = this._spectre;
+        if (spectre.Configuration.UnlimitedMana && spectre.Attributes is { } attributes)
+        {
+            attributes[Stats.CurrentMana] = attributes[Stats.MaximumMana];
+            attributes[Stats.CurrentAbility] = attributes[Stats.MaximumAbility];
+        }
+
+        if (spectre.CurrentMap?.Definition != release.Map)
+        {
+            await spectre.WarpToAsync(release.CreateGate()).ConfigureAwait(false);
+            return;
+        }
+
+        spectre.HuntingOrigin = release.Position;
+        var range = (int)CombatHandler.CalculateHuntingRange(spectre.MuHelperSettings);
+        var distance = spectre.GetDistanceTo(release.Position);
+        var isOutOfRange = distance > range + IdleDistance;
+        this._ticksOutOfRange = isOutOfRange ? this._ticksOutOfRange + 1 : 0;
+        if (this._ticksOutOfRange > MaximumTicksOutOfRange * 2 || distance > range + spectre.Configuration.WarpDistance)
+        {
+            // E.g. no path leads back.
+            this._ticksOutOfRange = 0;
+            await spectre.WarpToAsync(release.CreateGate()).ConfigureAwait(false);
+            return;
+        }
+
+        if (this._combatHandler.SkillCooldownTicks > 0)
+        {
+            this._combatHandler.DecrementCooldown();
+            return;
+        }
+
+        if (!await this._buffHandler.PerformBuffsAsync().ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await this._healingHandler.PerformHealthRecoveryAsync().ConfigureAwait(false);
+        if (spectre.IsWalking)
+        {
+            return;
+        }
+
+        if (isOutOfRange)
+        {
+            await this.WalkToAsync(release.Position).ConfigureAwait(false);
+            return;
+        }
+
+        await this._pickupHandler.PickupItemsAsync().ConfigureAwait(false);
+        if (spectre.IsWalking)
+        {
+            // It walks to a drop.
+            return;
+        }
+
+        await this._combatHandler.PerformAttackAsync().ConfigureAwait(false);
+        if (!this._combatHandler.HasTarget && distance > IdleDistance)
+        {
+            await this.WalkToAsync(release.Position).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask WalkToAsync(Point position)
+    {
+        if (this._spectre.CurrentMap is not { } map)
+        {
+            return;
+        }
+
+        var target = map.Terrain.GetRandomCoordinate(position, 1);
+        await this._movementHandler.WalkToAsync(target).ConfigureAwait(false);
     }
 
     private async ValueTask ShowSpectreAsync()
