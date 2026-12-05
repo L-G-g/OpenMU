@@ -45,6 +45,8 @@
 //   - El chat y los textos, como loot.dll.
 
 #include "../shared.h"
+#include "../tokenshop/icons.h"
+#include "../ui/peroniaui.h"
 
 #include <GL/gl.h>
 #include <stdio.h>
@@ -207,7 +209,8 @@ namespace
     };
 
     const char* const KindName[KindCount] = { "Guerrero", "Mago", "Elfa", "Gladiador", "Lord", "Invocadora", "Peleador" };
-    const char* const KindTab[KindCount] = { "Guerr.", "Mago", "Elfa", "Gladi.", "Lord", "Invoc.", "Pelea." };
+    // Icono de cada pestana en la tira de tokenshop.dll (DK, DW, Elf, SUM, MG, DL, RF).
+    const int KindIcon[KindCount] = { 0, 1, 2, 4, 5, 3, 6 };
     const char* const KindCommand[KindCount] = { "g", "m", "e", "d", "l", "i", "p" };
     const char* const StatName[StatCount] = { "FUE", "AGI", "VIT", "ENE", "CMD" };
     constexpr int LordKind = 4;
@@ -483,7 +486,7 @@ namespace
             const int row = tab / 4;
             const int column = tab % 4;
             const float left = row == 0 ? 22.0f + column * 37.0f : 40.5f + column * 37.0f;
-            AddControl(CtlTab + tab, KindTabButton, window, { left, 38.0f + row * 24.0f, 35, 21 }, KindTab[tab], true, tab == g_tab);
+            AddControl(CtlTab + tab, KindTabButton, window, { left, 36.0f + row * 25.0f, 35, 23 }, nullptr, true, tab == g_tab);
         }
 
         AddControl(CtlSummon, KindButton, window, { 26, 124, 64, 24 }, spectre.summoned ? "Retirar" : "Invocar", !IsLocked(g_tab));
@@ -498,7 +501,7 @@ namespace
             }
 
             AddControl(CtlApply, KindButton, window, { 100, 264, 64, 24 }, "Aplicar", g_editing[g_tab] && EditTotal(g_tab) == 100);
-            AddControl(CtlHelper, KindButton, window, { 41, 320, 108, 29 }, g_helperKind == g_tab ? "Helper abierto" : "Helper",
+            AddControl(CtlHelper, KindButton, window, { (FrameWidth - 108) / 2, 320, 108, 29 }, g_helperKind == g_tab ? "Helper abierto" : "Helper",
                 spectre.helperReceived && g_gameHelperReady);
         }
     }
@@ -1933,6 +1936,22 @@ namespace
     }
 
     // Una parte de una imagen (en pixeles de la imagen), estirada al rectangulo.
+    // Ancho del dibujo de un boton dentro de su textura, que el juego agranda a potencias de dos (newui_btn_empty
+    // mide 108 en una textura de 128 y newui_btn_empty_very_small 54 en una de 64): con todo el ancho de la textura
+    // el boton se dibujaba mas angosto que su rect, pegado a la izquierda.
+    float SourceWidth(int image, float textureWidth)
+    {
+        switch (image)
+        {
+        case ImageButton:
+            return 108.0f;
+        case ImageButtonVerySmall:
+            return 54.0f;
+        default:
+            return textureWidth;
+        }
+    }
+
     bool ImagePart(int image, const Rect& rect, float sourceTop, float sourceHeight)
     {
         float width;
@@ -1942,9 +1961,10 @@ namespace
             return false;
         }
 
+        const float sourceWidth = SourceWidth(image, width);
         reinterpret_cast<void(__cdecl*)(int, float, float, float, float, float, float, float, float, int, int, float)>(
             RenderBitmapFunction)(image, rect.left, rect.top, rect.width, rect.height, 0.5f / width,
-            (sourceTop + 0.5f) / height, (width - 1.0f) / width, (sourceHeight - 1.0f) / height, 1, 1, 0.0f);
+            (sourceTop + 0.5f) / height, (sourceWidth - 1.0f) / width, (sourceHeight - 1.0f) / height, 1, 1, 0.0f);
         return true;
     }
 
@@ -2121,6 +2141,59 @@ namespace
         }
     }
 
+    unsigned int g_iconTexture = 0;
+    bool g_iconTried = false;
+
+    // Los iconos de clase de las pestanas, los mismos de las solapas de los mercaderes de tokens: dorado claro la
+    // abierta, dorado con el mouse encima, apagado las demas y gris las bloqueadas.
+    void DrawTabIcons(int hover)
+    {
+        if (!g_iconTried)
+        {
+            g_iconTried = true;
+            g_iconTexture = PeroniaUi::CreateMaskTexture(TokenShopIcons, TokenShopIconSize * TokenShopIconCount, TokenShopIconSize);
+        }
+
+        PeroniaUi::BeginShapes();
+        for (int i = 0; i < g_controlCount; i++)
+        {
+            const Control& control = g_controls[i];
+            if (control.kind != KindTabButton)
+            {
+                continue;
+            }
+
+            const int tab = control.id - CtlTab;
+            const float push = ButtonState(control, hover) == 2 ? 1.0f : 0.0f;
+            const float iconHeight = control.rect.height - 6.0f;
+            const float iconWidth = PeroniaUi::SquareWidth(iconHeight);
+            const PeroniaUi::Rect icon = { control.rect.left + (control.rect.width - iconWidth) / 2 + push,
+                control.rect.top + (control.rect.height - iconHeight) / 2 + push, iconWidth, iconHeight };
+            const PeroniaUi::Rect shadow = { icon.left + 1.0f, icon.top + 1.0f, icon.width, icon.height };
+            const float u0 = static_cast<float>(KindIcon[tab]) / TokenShopIconCount;
+            const float u1 = static_cast<float>(KindIcon[tab] + 1) / TokenShopIconCount;
+            PeroniaUi::MaskIcon(g_iconTexture, shadow, u0, u1, 0.10f, 0.06f, 0.0f, 0.85f);
+            if (control.checked)
+            {
+                PeroniaUi::MaskIcon(g_iconTexture, icon, u0, u1, 1.0f, 0.93f, 0.59f, 1.0f);
+            }
+            else if (control.id == hover)
+            {
+                PeroniaUi::MaskIcon(g_iconTexture, icon, u0, u1, 1.0f, 0.82f, 0.24f, 1.0f);
+            }
+            else if (IsLocked(tab))
+            {
+                PeroniaUi::MaskIcon(g_iconTexture, icon, u0, u1, 0.45f, 0.43f, 0.40f, 1.0f);
+            }
+            else
+            {
+                PeroniaUi::MaskIcon(g_iconTexture, icon, u0, u1, 0.62f, 0.52f, 0.26f, 1.0f);
+            }
+        }
+
+        PeroniaUi::EndShapes();
+    }
+
     void DrawImages(int hover)
     {
         reinterpret_cast<void(__cdecl*)(bool)>(EnableAlphaBlendFunction)(true);
@@ -2138,6 +2211,7 @@ namespace
 
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
         reinterpret_cast<void(__cdecl*)()>(DisableAlphaBlendFunction)();
+        DrawTabIcons(hover);
     }
 
     // Los items, en 3D, como el item agarrado con el mouse (0x004D5C60).
@@ -2355,6 +2429,29 @@ namespace
         Text(text, MoneyTextLeft, MoneyTextTop, 0, SortLeft, MoneyColor(spectre.money), true);
     }
 
+    // El nombre de la clase arriba de la pestana bajo el mouse: las pestanas ya no tienen texto.
+    void DrawTabName(int hover)
+    {
+        if (hover < CtlTab || hover >= CtlTab + KindCount)
+        {
+            return;
+        }
+
+        for (int i = 0; i < g_controlCount; i++)
+        {
+            const Control& control = g_controls[i];
+            if (control.id != hover)
+            {
+                continue;
+            }
+
+            const Rect name = { control.rect.left + control.rect.width / 2 - 36, control.rect.top - 15, 72, 14 };
+            ColorRect(name, 0.0f, 0.0f, 0.0f, 0.8f);
+            Text(KindName[hover - CtlTab], name.left, name.top + 1, name.width, SortCenter, Color(255, 238, 150), false);
+            return;
+        }
+    }
+
     void DrawTexts(int hover)
     {
         BYTE* const renderer = *reinterpret_cast<BYTE**>(RenderText + 4);
@@ -2379,6 +2476,8 @@ namespace
         {
             DrawControlText(g_controls[i], hover);
         }
+
+        DrawTabName(hover);
 
         *reinterpret_cast<DWORD*>(renderer + 0x10) = savedText;
         *reinterpret_cast<DWORD*>(renderer + 0x14) = savedBackground;
@@ -2628,6 +2727,7 @@ extern "C" __declspec(dllexport) bool StartEspectros(const EspectrosHost* host)
     }
 
     g_log = host->log;
+    PeroniaUi::Initialize(host->iniPath, host->log);
     g_alpha = ReadFloat(host->iniPath, "Alpha", g_alpha);
     g_infoLeft = ReadFloat(host->iniPath, "InfoLeft", g_infoLeft);
     g_inventoryLeft = ReadFloat(host->iniPath, "InventoryLeft", g_inventoryLeft);

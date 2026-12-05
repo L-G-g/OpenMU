@@ -671,7 +671,8 @@ como estaba. Así el mensaje dice el nombre correcto.
 
 Con el plugin "Spectres" de OpenMU cada personaje puede invocar espectros de guerrero, mago y elfa (bots
 que lo siguen, lo buffean y cazan con él). Sin esta DLL se manejan con el comando `/espectro`. Con
-`espectros.dll` Shift+S abre una ventana a la izquierda de la pantalla con una pestaña por espectro:
+`espectros.dll` Shift+S abre una ventana a la izquierda de la pantalla con una pestaña por espectro (con el icono de su clase, el
+mismo de las solapas de `tokenshop.dll`, y el nombre de la clase con el mouse encima):
 invocar o retirar, resetear, los 12 items equipados (dibujados en 3D; un click lo quita y lo devuelve al
 inventario), las estadísticas y los porcentajes con los que reparte sus puntos (+ y -, y Aplicar cuando
 suman 100). Con la ventana abierta, un click derecho sobre un item equipable del inventario se lo equipa
@@ -887,7 +888,7 @@ cl /nologo /O2 /EHsc /LD /MT src\elites\elites.cpp user32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\resets\resets.cpp user32.lib
 cl /nologo /O2 /EHsc /LD /MT src\stacks\stacks.cpp user32.lib
 cl /nologo /O2 /EHsc /LD /MT src\loot\loot.cpp user32.lib opengl32.lib
-cl /nologo /O2 /EHsc /LD /MT src\espectros\espectros.cpp user32.lib opengl32.lib
+cl /nologo /O2 /EHsc /LD /MT src\espectros\espectros.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\cinematicas\cinematicas.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib winmm.lib
 cl /nologo /O2 /EHsc /LD /MT src\tabmap\tabmap.cpp user32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\flight\flight.cpp user32.lib
