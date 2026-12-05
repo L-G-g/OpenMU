@@ -2783,6 +2783,30 @@ namespace
     }
 }
 
+// Para las otras DLL (resetbutton.dll): si alguna ventana de espectros abierta tapa el rectangulo (640x480). El boton
+// RESET queda debajo de "Sacar todo" y se escondia el click: con la ventana encima, el boton no se dibuja ni toma el mouse.
+extern "C" __declspec(dllexport) bool __cdecl EspectrosCovers(float left, float top, float width, float height)
+{
+    const Rect rect = { left, top, width, height };
+    auto overlaps = [&](const Rect& window)
+    {
+        return rect.left < window.left + window.width && window.left < rect.left + rect.width
+            && rect.top < window.top + window.height && window.top < rect.top + rect.height;
+    };
+
+    if (g_storyOpen && overlaps({ StoryLeft, StoryTop, StoryWidth, StoryHeight() }))
+    {
+        return true;
+    }
+
+    if (!g_open)
+    {
+        return false;
+    }
+
+    return overlaps(InfoWindow()) || (InventoryShown() && overlaps(InventoryWindow())) || (g_releaseOpen && overlaps(ReleaseWindow()));
+}
+
 extern "C" __declspec(dllexport) bool StartEspectros(const EspectrosHost* host)
 {
     if (host == nullptr || host->version != EspectrosHostVersion)
