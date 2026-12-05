@@ -9,8 +9,8 @@ using MUnique.OpenMU.GameLogic.Offline;
 
 /// <summary>
 /// A spectre: a connection-less character which a player summoned. It follows its owner, buffs and heals
-/// the owner and the owner's other spectres, and hunts the monsters around the owner. It can't be hurt
-/// and doesn't duel. Its kills count as kills of the owner (see <see cref="IPlayerSurrogate"/>), and it gets
+/// the owner and the owner's other spectres, and hunts the monsters around the owner. Only monsters can hurt it
+/// and it doesn't duel. Its kills count as kills of the owner (see <see cref="IPlayerSurrogate"/>), and it gets
 /// a share of the owner's experience instead (see <see cref="SpectreFeaturePlugIn.ShareExperienceAsync"/>).
 /// </summary>
 public sealed class SpectrePlayer : OfflinePlayer, IPlayerSurrogate, ISpectreCharacter

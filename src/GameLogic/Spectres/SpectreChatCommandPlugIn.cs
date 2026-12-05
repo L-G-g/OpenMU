@@ -74,11 +74,14 @@ public sealed class SpectreChatCommandPlugIn : IChatCommandPlugIn
             case "dar" when arguments.Count == 3 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot):
                 await feature.GiveAsync(player, kind, slot).ConfigureAwait(false);
                 return;
-            case "guardar" when arguments.Count == 3 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot):
-                await feature.StoreAsync(player, kind, slot).ConfigureAwait(false);
+            case "guardar" when arguments.Count is 3 or 4 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot):
+                await feature.StoreAsync(player, kind, slot, TryParseTarget(arguments)).ConfigureAwait(false);
                 return;
-            case "sacar" when arguments.Count == 3 && TryParseKind(arguments[1], out var kind) && (arguments[2] == "todo" || byte.TryParse(arguments[2], out _)):
-                await feature.TakeAsync(player, kind, arguments[2] == "todo" ? null : byte.Parse(arguments[2])).ConfigureAwait(false);
+            case "sacar" when arguments.Count is 3 or 4 && TryParseKind(arguments[1], out var kind) && (arguments[2] == "todo" || byte.TryParse(arguments[2], out _)):
+                await feature.TakeAsync(player, kind, arguments[2] == "todo" ? null : byte.Parse(arguments[2]), TryParseTarget(arguments)).ConfigureAwait(false);
+                return;
+            case "mover" when arguments.Count == 4 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot) && byte.TryParse(arguments[3], out var target):
+                await feature.MoveAsync(player, kind, slot, target).ConfigureAwait(false);
                 return;
             case "usar" when arguments.Count == 3 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot):
                 await feature.EquipFromBagAsync(player, kind, slot).ConfigureAwait(false);
@@ -113,8 +116,8 @@ public sealed class SpectreChatCommandPlugIn : IChatCommandPlugIn
             case "equipar" when arguments.Count == 3 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot):
                 await feature.EquipAsync(player, kind, slot).ConfigureAwait(false);
                 return;
-            case "quitar" when arguments.Count == 3 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot):
-                await feature.UnequipAsync(player, kind, slot).ConfigureAwait(false);
+            case "quitar" when arguments.Count is 3 or 4 && TryParseKind(arguments[1], out var kind) && byte.TryParse(arguments[2], out var slot):
+                await feature.UnequipAsync(player, kind, slot, TryParseTarget(arguments)).ConfigureAwait(false);
                 return;
             case "puntos" when arguments.Count is 6 or 7 && TryParseKind(arguments[1], out var kind):
                 var percentages = arguments.Skip(2).Select(a => int.TryParse(a, out var value) ? value : -1).ToList();
@@ -152,4 +155,10 @@ public sealed class SpectreChatCommandPlugIn : IChatCommandPlugIn
     }
 
     private static bool TryParseKind(string text, out SpectreKind kind) => SpectreClasses.TryParse(text, out kind);
+
+    /// <summary>
+    /// Gets the optional fourth argument: the slot where the item was dropped in the window of the client.
+    /// </summary>
+    private static byte? TryParseTarget(IReadOnlyList<string> arguments)
+        => arguments.Count == 4 && byte.TryParse(arguments[3], out var target) ? target : null;
 }

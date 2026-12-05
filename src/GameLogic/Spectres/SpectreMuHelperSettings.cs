@@ -9,7 +9,7 @@ using MUnique.OpenMU.GameLogic.MuHelper;
 
 /// <summary>
 /// The MU Helper settings which drive the combat AI of a spectre.
-/// A spectre can't be hurt, so it never uses potions and never defends itself. It follows its owner instead of
+/// A spectre has no potions and doesn't defend itself against players (only monsters can hurt it). It follows its owner instead of
 /// returning to an origin, and doesn't accept any party request. The raven of a lord attacks the monsters around it.
 /// The skills, buffs, heals and the loot come from the MU Helper configuration of the spectre, which its owner edits
 /// with the MU Helper window of the client (see <see cref="SpectreHelperConfiguration"/>). Without one, and for rivals,

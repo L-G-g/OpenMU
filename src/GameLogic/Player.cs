@@ -814,9 +814,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return null;
         }
 
-        if (this is Spectres.SpectrePlayer)
+        if (this is Spectres.SpectrePlayer && attacker is not Monster)
         {
-            // Spectres can't be hurt by anyone.
+            // Spectres can only be hurt by monsters. When they die, they can't be summoned again for a while,
+            // see Spectres.SpectreFeaturePlugIn.
             return null;
         }
 

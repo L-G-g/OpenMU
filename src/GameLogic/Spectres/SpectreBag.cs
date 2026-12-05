@@ -23,8 +23,9 @@ internal static class SpectreBag
     /// </summary>
     /// <param name="spectre">The spectre.</param>
     /// <param name="ownerSlot">The slot of the item in the inventory of the owner.</param>
+    /// <param name="targetSlot">The slot of the bag where the owner dropped the item, or <c>null</c> for the first free one.</param>
     /// <returns>The message for the owner, or <c>null</c>.</returns>
-    public static async ValueTask<string?> StoreAsync(SpectrePlayer spectre, byte ownerSlot)
+    public static async ValueTask<string?> StoreAsync(SpectrePlayer spectre, byte ownerSlot, byte? targetSlot = null)
     {
         var owner = spectre.Owner;
         if (owner.Inventory is not { } ownerInventory || spectre.Inventory is not { } bag)
@@ -42,14 +43,14 @@ internal static class SpectreBag
             return $"{SpectreEquipment.Describe(item)} no se puede pasar a otro personaje.";
         }
 
-        if (bag.CheckInvSpace(item) is not { } bagSlot || bagSlot < InventoryConstants.EquippableSlotsCount)
+        if ((targetSlot ?? bag.CheckInvSpace(item)) is not { } bagSlot || bagSlot < InventoryConstants.EquippableSlotsCount)
         {
             return $"No hay lugar en la bolsa de tu espectro {SpectreFeaturePlugIn.GetKindName(spectre.Kind)}.";
         }
 
         if (!await TransferAsync(owner, ownerInventory, spectre, bag, item, bagSlot).ConfigureAwait(false))
         {
-            return "No se pudo guardar el item.";
+            return targetSlot is null ? "No se pudo guardar el item." : "El item no entra en ese lugar.";
         }
 
         await owner.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(ownerSlot)).ConfigureAwait(false);
@@ -62,8 +63,9 @@ internal static class SpectreBag
     /// </summary>
     /// <param name="spectre">The spectre.</param>
     /// <param name="bagSlot">The slot of the item in the inventory of the spectre.</param>
+    /// <param name="targetSlot">The slot of the inventory of the owner where the owner dropped the item, or <c>null</c> for the first free one.</param>
     /// <returns>The message for the owner, or <c>null</c>.</returns>
-    public static async ValueTask<string?> TakeAsync(SpectrePlayer spectre, byte bagSlot)
+    public static async ValueTask<string?> TakeAsync(SpectrePlayer spectre, byte bagSlot, byte? targetSlot = null)
     {
         var owner = spectre.Owner;
         if (owner.Inventory is not { } ownerInventory || spectre.Inventory is not { } bag)
@@ -76,14 +78,14 @@ internal static class SpectreBag
             return "Tu espectro no tiene un item en ese lugar.";
         }
 
-        if (ownerInventory.CheckInvSpace(item) is not { } ownerSlot || ownerSlot < InventoryConstants.EquippableSlotsCount)
+        if ((targetSlot ?? ownerInventory.CheckInvSpace(item)) is not { } ownerSlot || ownerSlot < InventoryConstants.EquippableSlotsCount)
         {
             return "No hay lugar en tu inventario.";
         }
 
         if (!await TransferAsync(spectre, bag, owner, ownerInventory, item, ownerSlot).ConfigureAwait(false))
         {
-            return "No se pudo sacar el item.";
+            return targetSlot is null ? "No se pudo sacar el item." : "El item no entra en ese lugar.";
         }
 
         await owner.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
@@ -181,6 +183,74 @@ internal static class SpectreBag
 
             await inventory.AddItemAsync(bagSlot, item).ConfigureAwait(false);
             return "No se pudo equipar el item.";
+        }
+
+        await spectre.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+        return null;
+    }
+
+    /// <summary>
+    /// Moves an item inside the inventory of the spectre, like dragging it in the inventory of a character: to another
+    /// place of the bag, from the bag into a free equipment slot, or from an equipment slot into the bag.
+    /// Has to run while holding the persistence lock of the spectre.
+    /// </summary>
+    /// <param name="spectre">The spectre.</param>
+    /// <param name="fromSlot">The slot of the item in the inventory of the spectre.</param>
+    /// <param name="toSlot">The slot of the inventory of the spectre where the owner dropped the item.</param>
+    /// <returns>The message for the owner, or <c>null</c>.</returns>
+    public static async ValueTask<string?> MoveAsync(SpectrePlayer spectre, byte fromSlot, byte toSlot)
+    {
+        var name = SpectreFeaturePlugIn.GetKindName(spectre.Kind);
+        if (spectre.Inventory is not { } inventory || inventory.GetItem(fromSlot) is not { Definition: { } definition } item)
+        {
+            return "Tu espectro no tiene un item en ese lugar.";
+        }
+
+        if (fromSlot == toSlot)
+        {
+            return null;
+        }
+
+        if (fromSlot < InventoryConstants.EquippableSlotsCount && SpectreGrowth.IsGrantedPet(spectre, item))
+        {
+            return $"{SpectreEquipment.Describe(item)} es de la evolucion de tu espectro y no se puede quitar.";
+        }
+
+        if (toSlot < InventoryConstants.EquippableSlotsCount)
+        {
+            if (definition.ItemSlot is not { ItemSlots.Count: > 0 }
+                || !definition.QualifiedCharacters.Contains(spectre.SelectedCharacter!.CharacterClass!))
+            {
+                return $"Tu espectro {name} no puede usar {SpectreEquipment.Describe(item)}.";
+            }
+
+            if (!definition.ItemSlot.ItemSlots.Contains(toSlot))
+            {
+                return $"{SpectreEquipment.Describe(item)} no va en ese lugar.";
+            }
+
+            if (!spectre.CompliesRequirements(item))
+            {
+                return $"Tu espectro {name} no cumple los requisitos de {SpectreEquipment.Describe(item)}.";
+            }
+
+            if (inventory.GetItem(toSlot) is not null)
+            {
+                return "Ese lugar ya esta ocupado.";
+            }
+        }
+
+        await inventory.RemoveItemAsync(item).ConfigureAwait(false);
+        if (toSlot < InventoryConstants.EquippableSlotsCount && definition.ConflictsWithEquippedHands(inventory, toSlot))
+        {
+            await inventory.AddItemAsync(fromSlot, item).ConfigureAwait(false);
+            return "Primero quitale el item de la otra mano.";
+        }
+
+        if (!await inventory.AddItemAsync(toSlot, item).ConfigureAwait(false))
+        {
+            await inventory.AddItemAsync(fromSlot, item).ConfigureAwait(false);
+            return "El item no entra en ese lugar.";
         }
 
         await spectre.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);

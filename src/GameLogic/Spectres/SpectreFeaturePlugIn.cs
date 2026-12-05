@@ -24,7 +24,7 @@ using MUnique.OpenMU.PlugIns;
 /// spectre hub (see <see cref="SpectreProgress"/>). A spectre is a character of its own, which is stored in a hidden account
 /// of the owner's account (see <see cref="GetLoginName"/>); each character of the owner has its own spectres. A summoned spectre
 /// is in a party with its owner (see <see cref="SpectreParty"/>), follows its owner, buffs the party and hunts the monsters
-/// around the owner (see <see cref="SpectreIntelligence"/>); it can't be hurt and doesn't duel. Its skills come from the
+/// around the owner (see <see cref="SpectreIntelligence"/>); only monsters can hurt it, and it doesn't duel. Its skills come from the
 /// evolutions which the owner unlocked (see <see cref="SpectreEvolution"/>).
 /// Inside mini games and duels, the spectres of a player disappear until the player leaves them. Inside safezones, they wait
 /// outside of the map (see <see cref="SpectrePlayer.IsParked"/>), so that the player can still change their equipment, bag and helper.
@@ -55,6 +55,23 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
     private static readonly ConcurrentDictionary<Player, OwnerState> Owners = new();
 
     private static readonly IncreaseStatsAction IncreaseStatsAction = new();
+
+    /// <summary>
+    /// When a spectre which died can be summoned again, by the name of the owner's character and the kind.
+    /// </summary>
+    private static readonly ConcurrentDictionary<(string Owner, SpectreKind Kind), DateTime> DeathCooldowns = new();
+
+    /// <summary>
+    /// The time after its death until a spectre can be summoned again, by the resets of the spectre: from the
+    /// resets of an entry on, up to the next entry.
+    /// </summary>
+    private static readonly (int Resets, TimeSpan Cooldown)[] DeathCooldownSteps =
+    [
+        (300, TimeSpan.FromMinutes(5)),
+        (200, TimeSpan.FromMinutes(3)),
+        (100, TimeSpan.FromMinutes(2)),
+        (0, TimeSpan.FromMinutes(1)),
+    ];
 
     /// <inheritdoc />
     public SpectreConfiguration? Configuration { get; set; }
@@ -419,6 +436,18 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
             return;
         }
 
+        if (DeathCooldowns.TryGetValue((owner.SelectedCharacter.Name, kind), out var summonableAt))
+        {
+            var left = summonableAt - DateTime.UtcNow;
+            if (left > TimeSpan.Zero)
+            {
+                await owner.ShowBlueMessageAsync($"Tu espectro {GetKindName(kind)} murio. Podes volver a invocarlo en {FormatTime(left)}.").ConfigureAwait(false);
+                return;
+            }
+
+            DeathCooldowns.TryRemove((owner.SelectedCharacter.Name, kind), out _);
+        }
+
         var state = Owners.GetOrAdd(owner, _ => new OwnerState());
         if (!state.TryEnter())
         {
@@ -604,9 +633,10 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
     /// <param name="owner">The owner.</param>
     /// <param name="kind">The kind of the spectre.</param>
     /// <param name="equipmentSlot">The equipment slot of the spectre.</param>
+    /// <param name="targetSlot">The slot of the inventory of the player where the item was dropped, or <c>null</c>.</param>
     /// <returns>The task.</returns>
-    internal ValueTask UnequipAsync(Player owner, SpectreKind kind, byte equipmentSlot)
-        => ChangeEquipmentAsync(owner, kind, spectre => SpectreEquipment.UnequipAsync(spectre, equipmentSlot));
+    internal ValueTask UnequipAsync(Player owner, SpectreKind kind, byte equipmentSlot, byte? targetSlot = null)
+        => ChangeEquipmentAsync(owner, kind, spectre => SpectreEquipment.UnequipAsync(spectre, equipmentSlot, targetSlot));
 
     /// <summary>
     /// Gives an item of the inventory of a player to a summoned spectre of the player: the spectre equips it if it can,
@@ -634,9 +664,10 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
     /// <param name="owner">The owner.</param>
     /// <param name="kind">The kind of the spectre.</param>
     /// <param name="inventorySlot">The slot of the item in the inventory of the owner.</param>
+    /// <param name="targetSlot">The slot of the bag where the item was dropped, or <c>null</c>.</param>
     /// <returns>The task.</returns>
-    internal ValueTask StoreAsync(Player owner, SpectreKind kind, byte inventorySlot)
-        => ChangeAsync(owner, kind, spectre => SpectreBag.StoreAsync(spectre, inventorySlot));
+    internal ValueTask StoreAsync(Player owner, SpectreKind kind, byte inventorySlot, byte? targetSlot = null)
+        => ChangeAsync(owner, kind, spectre => SpectreBag.StoreAsync(spectre, inventorySlot, targetSlot));
 
     /// <summary>
     /// Takes an item out of the bag of a summoned spectre of a player, into the inventory of the player.
@@ -644,9 +675,21 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
     /// <param name="owner">The owner.</param>
     /// <param name="kind">The kind of the spectre.</param>
     /// <param name="bagSlot">The slot of the item in the inventory of the spectre, or <c>null</c> for all items.</param>
+    /// <param name="targetSlot">The slot of the inventory of the player where the item was dropped, or <c>null</c>.</param>
     /// <returns>The task.</returns>
-    internal ValueTask TakeAsync(Player owner, SpectreKind kind, byte? bagSlot)
-        => ChangeAsync(owner, kind, spectre => bagSlot is { } slot ? SpectreBag.TakeAsync(spectre, slot) : SpectreBag.TakeAllAsync(spectre));
+    internal ValueTask TakeAsync(Player owner, SpectreKind kind, byte? bagSlot, byte? targetSlot = null)
+        => ChangeAsync(owner, kind, spectre => bagSlot is { } slot ? SpectreBag.TakeAsync(spectre, slot, targetSlot) : SpectreBag.TakeAllAsync(spectre));
+
+    /// <summary>
+    /// Moves an item inside the inventory of a summoned spectre of a player (see <see cref="SpectreBag.MoveAsync"/>).
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="fromSlot">The slot of the item in the inventory of the spectre.</param>
+    /// <param name="toSlot">The slot where the item was dropped.</param>
+    /// <returns>The task.</returns>
+    internal ValueTask MoveAsync(Player owner, SpectreKind kind, byte fromSlot, byte toSlot)
+        => ChangeAsync(owner, kind, spectre => SpectreBag.MoveAsync(spectre, fromSlot, toSlot));
 
     /// <summary>
     /// Lets a summoned spectre of a player equip an item of its bag.
@@ -924,7 +967,55 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
 
         // Points which were earned while the spectre wasn't summoned, e.g. after a change of the percentages.
         BotSkillProgressionPlugIn.CatchUpPendingProgress(spectre);
+        spectre.Died += (_, _) => _ = OnSpectreDiedAsync(spectre);
         return spectre;
+    }
+
+    /// <summary>
+    /// A spectre which a monster killed goes away, and can't be summoned again until its cooldown is over.
+    /// </summary>
+    private static async Task OnSpectreDiedAsync(SpectrePlayer spectre)
+    {
+        try
+        {
+            var owner = spectre.Owner;
+            var resets = (int)(spectre.Attributes?[Stats.Resets] ?? 0);
+            var cooldown = GetDeathCooldown(resets);
+            if (owner.SelectedCharacter is { } character)
+            {
+                DeathCooldowns[(character.Name, spectre.Kind)] = DateTime.UtcNow + cooldown;
+            }
+
+            // Lets the clients show the death before the spectre goes away.
+            await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            if (Owners.TryGetValue(owner, out var state) && state.Spectres.TryGetValue(spectre.Kind, out var current) && current == spectre)
+            {
+                await DismissAsync(owner, spectre.Kind).ConfigureAwait(false);
+            }
+
+            await owner.ShowBlueMessageAsync($"Tu espectro {GetKindName(spectre.Kind)} murio. Podes volver a invocarlo en {FormatTime(cooldown)}.").ConfigureAwait(false);
+            await SendPanelAsync(owner).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            spectre.Logger.LogError(ex, "Error after the death of the spectre {Name}.", spectre.Name);
+        }
+    }
+
+    /// <summary>
+    /// Gets the time after its death until a spectre can be summoned again.
+    /// </summary>
+    /// <param name="resets">The resets of the spectre.</param>
+    /// <returns>The cooldown.</returns>
+    private static TimeSpan GetDeathCooldown(int resets)
+        => DeathCooldownSteps.First(step => resets >= step.Resets).Cooldown;
+
+    private static string FormatTime(TimeSpan time)
+    {
+        var seconds = (int)Math.Ceiling(time.TotalSeconds);
+        return seconds >= 60
+            ? (seconds % 60 == 0 ? $"{seconds / 60} min" : $"{seconds / 60} min {seconds % 60} s")
+            : $"{seconds} s";
     }
 
     private static async ValueTask<string?> GetOrCreateCharacterAsync(Player owner, SpectreKind kind)
