@@ -58,4 +58,43 @@ public interface IShowSpectresPlugIn : IViewPlugIn
     /// <param name="reason">Why the player may not duel the rival now, or <c>null</c>.</param>
     /// <returns>The task.</returns>
     ValueTask ShowRivalDialogueAsync(RivalPlayer rival, string title, string text, bool canDuel, string? reason);
+
+    /// <summary>
+    /// Shows the bag of a spectre of the player: the items behind its equipment and its zen.
+    /// </summary>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="money">The zen of the spectre.</param>
+    /// <param name="items">The items of the bag, with their slots in the inventory of the spectre.</param>
+    /// <returns>The task.</returns>
+    ValueTask ShowSpectreBagAsync(SpectreKind kind, int money, IReadOnlyList<Item> items);
+
+    /// <summary>
+    /// Sends the MU Helper configuration of a spectre of the player, its client class and the skills it knows, so that
+    /// the client can open its MU Helper window for the spectre.
+    /// </summary>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="clientClass">The class of the spectre, as the client encodes it.</param>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="skills">The numbers of the skills which the spectre knows.</param>
+    /// <returns>The task.</returns>
+    ValueTask ShowSpectreHelperAsync(SpectreKind kind, byte clientClass, SpectreHelperConfiguration configuration, IReadOnlyList<ushort> skills);
+
+    /// <summary>
+    /// Shows where a spectre of the player farms after its release, and optionally the maps to which the player can release it.
+    /// </summary>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="target">Where it farms; <c>null</c>, if it isn't released.</param>
+    /// <param name="targetMapName">The name of the map where it farms.</param>
+    /// <param name="withMaps">If set, the maps are part of it.</param>
+    /// <param name="maps">The maps to which the player can release it.</param>
+    /// <returns>The task.</returns>
+    ValueTask ShowSpectreReleaseAsync(SpectreKind kind, SpectreReleaseTarget? target, string targetMapName, bool withMaps, IReadOnlyList<SpectreReleaseMap> maps);
+
+    /// <summary>
+    /// Shows the monster spots of a map, on the map where the player chooses where a spectre farms.
+    /// </summary>
+    /// <param name="mapNumber">The number of the map.</param>
+    /// <param name="spots">The spots.</param>
+    /// <returns>The task.</returns>
+    ValueTask ShowSpectreSpotsAsync(byte mapNumber, IReadOnlyList<SpectreReleaseSpot> spots);
 }

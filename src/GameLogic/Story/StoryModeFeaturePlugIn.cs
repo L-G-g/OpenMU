@@ -1300,8 +1300,8 @@ public class StoryModeFeaturePlugIn : IFeaturePlugIn, IWarpGateEnteringPlugIn, I
             Direction = player.Rotation,
         };
 
-        // Nobody else on the stage: the spectres of the player stay behind.
-        await SpectreFeaturePlugIn.DismissAllAsync(player).ConfigureAwait(false);
+        // Nobody else on the stage: the spectres of the player stay behind (released ones keep farming).
+        await SpectreFeaturePlugIn.DismissFollowersAsync(player).ConfigureAwait(false);
         var game = await player.GameContext.MiniGames.GetOrCreateAsync(definition, player).ConfigureAwait(false);
         if (game is not StorySceneContext stage)
         {

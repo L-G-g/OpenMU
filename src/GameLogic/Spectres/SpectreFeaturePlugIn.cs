@@ -24,9 +24,11 @@ using MUnique.OpenMU.PlugIns;
 /// spectre hub (see <see cref="SpectreProgress"/>). A spectre is a character of its own, which is stored in a hidden account
 /// of the owner's account (see <see cref="GetLoginName"/>); each character of the owner has its own spectres. A summoned spectre
 /// is in a party with its owner (see <see cref="SpectreParty"/>), follows its owner, buffs the party and hunts the monsters
-/// around the owner (see <see cref="SpectreIntelligence"/>); it can't be hurt and doesn't duel. Its skills come from the
+/// around the owner (see <see cref="SpectreIntelligence"/>); only monsters can hurt it, and it doesn't duel. Its skills come from the
 /// evolutions which the owner unlocked (see <see cref="SpectreEvolution"/>).
-/// Inside safezones, mini games and duels, the spectres of a player disappear until the player leaves them.
+/// Inside mini games and duels, the spectres of a player disappear until the player leaves them. Inside safezones, they wait
+/// outside of the map (see <see cref="SpectrePlayer.IsParked"/>), so that the player can still change their equipment, bag and helper.
+/// A spectre hunts and loots by its MU Helper configuration (see <see cref="SpectreHelperConfiguration"/>) into its bag (see <see cref="SpectreBag"/>).
 /// The kills of a spectre count as kills of the owner; the spectres of a player share the experience which the
 /// player gets for a kill, and spend their level up points by the percentages which the player chose.
 /// </summary>
@@ -45,9 +47,31 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
 
     private const byte StatPercentagesMarker = (byte)'S';
 
+    /// <summary>
+    /// The maximum number of skills which are sent for the MU Helper window of the client.
+    /// </summary>
+    private const int MaximumHelperSkills = 60;
+
     private static readonly ConcurrentDictionary<Player, OwnerState> Owners = new();
 
     private static readonly IncreaseStatsAction IncreaseStatsAction = new();
+
+    /// <summary>
+    /// When a spectre which died can be summoned again, by the name of the owner's character and the kind.
+    /// </summary>
+    private static readonly ConcurrentDictionary<(string Owner, SpectreKind Kind), DateTime> DeathCooldowns = new();
+
+    /// <summary>
+    /// The time after its death until a spectre can be summoned again, by the resets of the spectre: from the
+    /// resets of an entry on, up to the next entry.
+    /// </summary>
+    private static readonly (int Resets, TimeSpan Cooldown)[] DeathCooldownSteps =
+    [
+        (300, TimeSpan.FromMinutes(5)),
+        (200, TimeSpan.FromMinutes(3)),
+        (100, TimeSpan.FromMinutes(2)),
+        (0, TimeSpan.FromMinutes(1)),
+    ];
 
     /// <inheritdoc />
     public SpectreConfiguration? Configuration { get; set; }
@@ -81,7 +105,7 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
         foreach (var share in shares)
         {
             if (!Owners.TryGetValue(share.Player, out var state)
-                || state.Spectres.Values.ToList() is not { Count: > 0 } spectres)
+                || state.Spectres.Values.Where(s => !s.IsParked && !s.IsReleased).ToList() is not { Count: > 0 } spectres)
             {
                 continue;
             }
@@ -133,20 +157,28 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
                 {
                     await DismissAllAsync(owner).ConfigureAwait(false);
                 }
-                else if (MustHide(owner))
+                else if (IsInMiniGameOrDuel(owner))
                 {
                     await HideAsync(owner, state).ConfigureAwait(false);
                 }
-                else if (state.Spectres.Values.Any(spectre => spectre.Party is null || spectre.Party != owner.Party)
-                         || owner.Party?.PartyList.Any(member => member != owner && member is not SpectrePlayer) is true)
+                else if (owner.IsAtSafezone())
+                {
+                    Park(state);
+                }
+                else if (state.Spectres.Values.Where(spectre => !spectre.IsReleased).ToList() is { Count: > 0 } followers
+                         && (followers.Any(spectre => spectre.Party is null || spectre.Party != owner.Party)
+                             || owner.Party?.PartyList.Any(member => member != owner && member is not SpectrePlayer) is true))
                 {
                     // The owner left the party, kicked a spectre or is in a party with other players.
-                    await DismissAllAsync(owner).ConfigureAwait(false);
+                    // Released spectres aren't in the party: they keep farming.
+                    await DismissFollowersAsync(owner).ConfigureAwait(false);
                     await SendPanelAsync(owner).ConfigureAwait(false);
                     await owner.ShowBlueMessageAsync("Tus espectros se fueron porque dejaron de estar en tu party.").ConfigureAwait(false);
                 }
-                else if (!state.HiddenKinds.IsEmpty && owner.CurrentMap is not null && owner.PlayerState.CurrentState == PlayerState.EnteredWorld)
+                else if ((!state.HiddenKinds.IsEmpty || state.Spectres.Values.Any(s => s.IsParked))
+                         && owner.CurrentMap is not null && owner.PlayerState.CurrentState == PlayerState.EnteredWorld)
                 {
+                    Unpark(state);
                     await ShowAgainAsync(owner, state, this.Configuration).ConfigureAwait(false);
                 }
                 else
@@ -257,6 +289,32 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
     }
 
     /// <summary>
+    /// Dismisses the summoned spectres of a player which follow the player, but not the released ones.
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <returns>The task.</returns>
+    internal static async ValueTask DismissFollowersAsync(Player owner)
+    {
+        if (!Owners.TryGetValue(owner, out var state))
+        {
+            return;
+        }
+
+        foreach (var (kind, spectre) in state.Spectres.ToList())
+        {
+            if (!spectre.IsReleased && state.Spectres.TryRemove(kind, out _))
+            {
+                await StopAsync(spectre).ConfigureAwait(false);
+            }
+        }
+
+        foreach (var kind in state.HiddenKinds.Keys.ToList())
+        {
+            state.HiddenKinds.TryRemove(kind, out _);
+        }
+    }
+
+    /// <summary>
     /// Gets the name of a kind of spectres, as shown to the players.
     /// </summary>
     /// <param name="kind">The kind.</param>
@@ -308,6 +366,71 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
     }
 
     /// <summary>
+    /// Sends the state of the spectres of a player to the spectre window, with the bags and helpers of the summoned spectres.
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <returns>The task.</returns>
+    internal static async ValueTask SendWindowAsync(Player owner)
+    {
+        await SendPanelAsync(owner).ConfigureAwait(false);
+        foreach (var spectre in GetSpectres(owner))
+        {
+            spectre.PendingBotActions.Enqueue(async () =>
+            {
+                await SendBagAsync(spectre).ConfigureAwait(false);
+                await SendHelperAsync(spectre).ConfigureAwait(false);
+                if (spectre.IsReleased)
+                {
+                    await SendReleaseAsync(owner, spectre.Kind, false).ConfigureAwait(false);
+                }
+            });
+        }
+    }
+
+    /// <summary>
+    /// Sends where a spectre of a player farms, if it's released, and optionally the maps to which the player can release it.
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="withMaps">If set, the maps are sent, too.</param>
+    /// <returns>The task.</returns>
+    internal static async ValueTask SendReleaseAsync(Player owner, SpectreKind kind, bool withMaps)
+    {
+        var target = Owners.TryGetValue(owner, out var state) && state.Spectres.TryGetValue(kind, out var spectre) ? spectre.ReleaseTarget : null;
+        var targetName = target is null ? string.Empty : SpectreRelease.GetName(owner, target.Map);
+        var maps = withMaps ? SpectreRelease.GetMaps(owner) : [];
+        await owner.InvokeViewPlugInAsync<IShowSpectresPlugIn>(p => p.ShowSpectreReleaseAsync(kind, target, targetName, withMaps, maps)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends the bag of a spectre to the spectre window of its owner.
+    /// </summary>
+    /// <param name="spectre">The spectre.</param>
+    /// <returns>The task.</returns>
+    internal static async ValueTask SendBagAsync(SpectrePlayer spectre)
+    {
+        if (spectre.Inventory is not { } inventory)
+        {
+            return;
+        }
+
+        var items = inventory.Items.Where(i => i.ItemSlot >= InventoryConstants.EquippableSlotsCount).OrderBy(i => i.ItemSlot).ToList();
+        await spectre.Owner.InvokeViewPlugInAsync<IShowSpectresPlugIn>(p => p.ShowSpectreBagAsync(spectre.Kind, spectre.Money, items)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends the helper of a spectre to the spectre window of its owner.
+    /// </summary>
+    /// <param name="spectre">The spectre.</param>
+    /// <returns>The task.</returns>
+    internal static async ValueTask SendHelperAsync(SpectrePlayer spectre)
+    {
+        var skills = GetSkills(spectre);
+        var clientClass = GetClientClass(spectre.SelectedCharacter?.CharacterClass?.Number ?? SpectreClasses.GetClassNumber(spectre.Kind));
+        await spectre.Owner.InvokeViewPlugInAsync<IShowSpectresPlugIn>(p => p.ShowSpectreHelperAsync(spectre.Kind, clientClass, spectre.HelperConfiguration, skills)).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Summons a spectre of the player, or dismisses it, if it's already summoned.
     /// </summary>
     /// <param name="owner">The owner.</param>
@@ -315,6 +438,13 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
     /// <returns>The task.</returns>
     internal async ValueTask ToggleAsync(Player owner, SpectreKind kind)
     {
+        if (Owners.TryGetValue(owner, out var released) && released.Spectres.TryGetValue(kind, out var releasedSpectre) && releasedSpectre.IsReleased)
+        {
+            // The summon button brings a released spectre back.
+            await RecallAsync(owner, releasedSpectre).ConfigureAwait(false);
+            return;
+        }
+
         if (Owners.TryGetValue(owner, out var existing) && (existing.Spectres.ContainsKey(kind) || existing.HiddenKinds.TryRemove(kind, out _)))
         {
             await DismissAsync(owner, kind).ConfigureAwait(false);
@@ -324,7 +454,9 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
         }
 
         await this.SummonAsync(owner, kind).ConfigureAwait(false);
-        await SendPanelAsync(owner).ConfigureAwait(false);
+
+        // With the bag and the helper: the window may be open, and its helper button waits for them.
+        await SendWindowAsync(owner).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -358,21 +490,19 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
             return;
         }
 
-        var state = Owners.GetOrAdd(owner, _ => new OwnerState());
-        if (owner.IsAtSafezone())
+        if (DeathCooldowns.TryGetValue((owner.SelectedCharacter.Name, kind), out var summonableAt))
         {
-            // The spectre appears when the owner leaves the safezone (see ExecuteTaskAsync).
-            if (state.Spectres.Count + state.HiddenKinds.Count >= configuration.MaximumActiveSpectres)
+            var left = summonableAt - DateTime.UtcNow;
+            if (left > TimeSpan.Zero)
             {
-                await owner.ShowBlueMessageAsync($"Ya tenes {configuration.MaximumActiveSpectres} espectros invocados.").ConfigureAwait(false);
+                await owner.ShowBlueMessageAsync($"Tu espectro {GetKindName(kind)} murio. Podes volver a invocarlo en {FormatTime(left)}.").ConfigureAwait(false);
                 return;
             }
 
-            state.HiddenKinds[kind] = true;
-            await owner.ShowBlueMessageAsync($"Tu espectro {GetKindName(kind)} va a aparecer cuando salgas de la zona segura.").ConfigureAwait(false);
-            return;
+            DeathCooldowns.TryRemove((owner.SelectedCharacter.Name, kind), out _);
         }
 
+        var state = Owners.GetOrAdd(owner, _ => new OwnerState());
         if (!state.TryEnter())
         {
             return;
@@ -397,12 +527,157 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
                 return;
             }
 
-            await owner.ShowBlueMessageAsync($"Invocaste a tu espectro {GetKindName(kind)} {spectre.Name}.").ConfigureAwait(false);
+            if (MustHide(owner))
+            {
+                // It waits outside of the map until the owner leaves the safezone (see ExecuteTaskAsync).
+                spectre.PendingBotActions.Enqueue(spectre.ParkAsync);
+                await owner.ShowBlueMessageAsync($"Invocaste a tu espectro {GetKindName(kind)} {spectre.Name}. Va a aparecer cuando salgas de la zona segura.").ConfigureAwait(false);
+            }
+            else
+            {
+                await owner.ShowBlueMessageAsync($"Invocaste a tu espectro {GetKindName(kind)} {spectre.Name}.").ConfigureAwait(false);
+            }
         }
         finally
         {
             state.Exit();
         }
+    }
+
+    /// <summary>
+    /// Releases a summoned spectre with enough resets (see <see cref="SpectreRelease"/>): it leaves the party and
+    /// farms on its own around the coordinate of the map, until the owner calls it back with the summon button.
+    /// A released spectre can be sent to another place the same way.
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="mapNumber">The number of the map.</param>
+    /// <param name="x">The x coordinate.</param>
+    /// <param name="y">The y coordinate.</param>
+    /// <returns>The task.</returns>
+    internal async ValueTask ReleaseAsync(Player owner, SpectreKind kind, byte mapNumber, byte x, byte y)
+    {
+        if (this.Configuration is not { } configuration)
+        {
+            return;
+        }
+
+        var name = GetKindName(kind);
+        if (!Owners.TryGetValue(owner, out var state) || !state.Spectres.TryGetValue(kind, out var spectre) || spectre.Attributes is not { } attributes)
+        {
+            await owner.ShowBlueMessageAsync($"Primero invoca a tu espectro {name}.").ConfigureAwait(false);
+            return;
+        }
+
+        if (configuration.ReleaseRequiredResets <= 0 || attributes[Stats.Resets] < configuration.ReleaseRequiredResets)
+        {
+            await owner.ShowBlueMessageAsync(configuration.ReleaseRequiredResets <= 0
+                ? "La liberacion de espectros no esta activada."
+                : $"Tu espectro {name} necesita {configuration.ReleaseRequiredResets} resets para ser liberado.").ConfigureAwait(false);
+            return;
+        }
+
+        if (SpectreRelease.GetMaps(owner).All(map => map.Number != mapNumber)
+            || await owner.GameContext.GetMapAsync(mapNumber).ConfigureAwait(false) is not { } map)
+        {
+            await owner.ShowBlueMessageAsync($"Tu espectro {name} no puede ir a ese mapa.").ConfigureAwait(false);
+            return;
+        }
+
+        if (SpectreRelease.FindTarget(map, x, y) is not { } target)
+        {
+            await owner.ShowBlueMessageAsync($"Tu espectro {name} no puede pararse ahi. Elegi un spot del mapa.").ConfigureAwait(false);
+            return;
+        }
+
+        var mapName = SpectreRelease.GetName(owner, map.Definition);
+        spectre.PendingBotActions.Enqueue(async () =>
+        {
+            var wasReleased = spectre.IsReleased;
+            await spectre.ReleaseToAsync(target).ConfigureAwait(false);
+            await owner.ShowBlueMessageAsync(wasReleased
+                ? $"Tu espectro {name} se fue a {mapName} ({target.Position.X}, {target.Position.Y})."
+                : $"Liberaste a tu espectro {name}: se fue a {mapName} ({target.Position.X}, {target.Position.Y}). Traelo con Invocar.").ConfigureAwait(false);
+            await SendPanelAsync(owner).ConfigureAwait(false);
+            await SendReleaseAsync(owner, kind, false).ConfigureAwait(false);
+        });
+    }
+
+    /// <summary>
+    /// Sends the monster spots of a map to the client, for the map where the player chooses where a spectre farms.
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <param name="mapNumber">The number of the map.</param>
+    /// <returns>The task.</returns>
+    internal async ValueTask SendSpotsAsync(Player owner, byte mapNumber)
+    {
+        if (SpectreRelease.GetMaps(owner).All(map => map.Number != mapNumber)
+            || owner.GameContext.Configuration.Maps.FirstOrDefault(map => map.Number == mapNumber) is not { } definition)
+        {
+            return;
+        }
+
+        var spots = SpectreRelease.GetSpots(owner, definition);
+        await owner.InvokeViewPlugInAsync<IShowSpectresPlugIn>(p => p.ShowSpectreSpotsAsync(mapNumber, spots)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// For tests of game masters: gives a summoned spectre a number of resets, as if it just did its last reset
+    /// (level after reset, base stats and the points of all its resets, spent by its percentages).
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="resets">The resets.</param>
+    /// <returns>The task.</returns>
+    internal async ValueTask SetResetsAsync(Player owner, SpectreKind kind, int resets)
+    {
+        if (BotResetHandler.GetResetConfiguration(owner.GameContext) is not { } resetConfiguration)
+        {
+            await owner.ShowBlueMessageAsync("Los resets no estan activados.").ConfigureAwait(false);
+            return;
+        }
+
+        if (!Owners.TryGetValue(owner, out var state) || !state.Spectres.TryGetValue(kind, out var spectre))
+        {
+            await owner.ShowBlueMessageAsync($"Primero invoca a tu espectro {GetKindName(kind)}.").ConfigureAwait(false);
+            return;
+        }
+
+        spectre.PendingBotActions.Enqueue(async () =>
+        {
+            if (spectre.Attributes is not { } attributes || spectre.SelectedCharacter is not { CharacterClass: { } characterClass } character)
+            {
+                return;
+            }
+
+            var pointsPerReset = (int)attributes[Stats.PointsPerReset];
+            long points = 0;
+            if (resets > 0 && resetConfiguration.ReplacePointsPerReset)
+            {
+                points = ResetProgressionCalculator.Calculate(resets - 1, pointsPerReset, resetConfiguration).TotalPointsAfterReset;
+            }
+            else
+            {
+                for (var reset = 0; reset < resets; reset++)
+                {
+                    points += ResetProgressionCalculator.Calculate(reset, pointsPerReset, resetConfiguration).PointsForReset;
+                }
+            }
+
+            attributes[Stats.Resets] = resets;
+            attributes[Stats.Level] = resetConfiguration.LevelAfterReset;
+            character.Experience = 0;
+            foreach (var stat in characterClass.StatAttributes.Where(s => s.IncreasableByPlayer))
+            {
+                attributes[stat.Attribute] = stat.BaseValue;
+            }
+
+            character.LevelUpPoints = (int)Math.Min(points, int.MaxValue);
+            await SpendStatPointsAsync(spectre).ConfigureAwait(false);
+            await spectre.SaveProgressAsync().ConfigureAwait(false);
+            await owner.ShowBlueMessageAsync($"Tu espectro {GetKindName(kind)} ahora tiene {resets} resets (nivel {resetConfiguration.LevelAfterReset}).").ConfigureAwait(false);
+            await SendPanelAsync(owner).ConfigureAwait(false);
+        });
     }
 
     /// <summary>
@@ -548,9 +823,107 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
     /// <param name="owner">The owner.</param>
     /// <param name="kind">The kind of the spectre.</param>
     /// <param name="equipmentSlot">The equipment slot of the spectre.</param>
+    /// <param name="targetSlot">The slot of the inventory of the player where the item was dropped, or <c>null</c>.</param>
     /// <returns>The task.</returns>
-    internal ValueTask UnequipAsync(Player owner, SpectreKind kind, byte equipmentSlot)
-        => ChangeEquipmentAsync(owner, kind, spectre => SpectreEquipment.UnequipAsync(spectre, equipmentSlot));
+    internal ValueTask UnequipAsync(Player owner, SpectreKind kind, byte equipmentSlot, byte? targetSlot = null)
+        => ChangeEquipmentAsync(owner, kind, spectre => SpectreEquipment.UnequipAsync(spectre, equipmentSlot, targetSlot));
+
+    /// <summary>
+    /// Gives an item of the inventory of a player to a summoned spectre of the player: the spectre equips it if it can,
+    /// otherwise it goes into its bag.
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="inventorySlot">The slot of the item in the inventory of the owner.</param>
+    /// <returns>The task.</returns>
+    internal ValueTask GiveAsync(Player owner, SpectreKind kind, byte inventorySlot)
+        => ChangeAsync(owner, kind, async spectre =>
+        {
+            var item = owner.Inventory?.GetItem(inventorySlot);
+            var canEquip = item?.Definition is { ItemSlot.ItemSlots.Count: > 0 } definition
+                           && definition.QualifiedCharacters.Contains(spectre.SelectedCharacter!.CharacterClass!)
+                           && spectre.CompliesRequirements(item);
+            return canEquip
+                ? await SpectreEquipment.EquipAsync(spectre, inventorySlot).ConfigureAwait(false)
+                : await SpectreBag.StoreAsync(spectre, inventorySlot).ConfigureAwait(false);
+        });
+
+    /// <summary>
+    /// Puts an item of the inventory of a player into the bag of a summoned spectre of the player.
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="inventorySlot">The slot of the item in the inventory of the owner.</param>
+    /// <param name="targetSlot">The slot of the bag where the item was dropped, or <c>null</c>.</param>
+    /// <returns>The task.</returns>
+    internal ValueTask StoreAsync(Player owner, SpectreKind kind, byte inventorySlot, byte? targetSlot = null)
+        => ChangeAsync(owner, kind, spectre => SpectreBag.StoreAsync(spectre, inventorySlot, targetSlot));
+
+    /// <summary>
+    /// Takes an item out of the bag of a summoned spectre of a player, into the inventory of the player.
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="bagSlot">The slot of the item in the inventory of the spectre, or <c>null</c> for all items.</param>
+    /// <param name="targetSlot">The slot of the inventory of the player where the item was dropped, or <c>null</c>.</param>
+    /// <returns>The task.</returns>
+    internal ValueTask TakeAsync(Player owner, SpectreKind kind, byte? bagSlot, byte? targetSlot = null)
+        => ChangeAsync(owner, kind, spectre => bagSlot is { } slot ? SpectreBag.TakeAsync(spectre, slot, targetSlot) : SpectreBag.TakeAllAsync(spectre));
+
+    /// <summary>
+    /// Moves an item inside the inventory of a summoned spectre of a player (see <see cref="SpectreBag.MoveAsync"/>).
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="fromSlot">The slot of the item in the inventory of the spectre.</param>
+    /// <param name="toSlot">The slot where the item was dropped.</param>
+    /// <returns>The task.</returns>
+    internal ValueTask MoveAsync(Player owner, SpectreKind kind, byte fromSlot, byte toSlot)
+        => ChangeAsync(owner, kind, spectre => SpectreBag.MoveAsync(spectre, fromSlot, toSlot));
+
+    /// <summary>
+    /// Lets a summoned spectre of a player equip an item of its bag.
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="bagSlot">The slot of the item in the inventory of the spectre.</param>
+    /// <returns>The task.</returns>
+    internal ValueTask EquipFromBagAsync(Player owner, SpectreKind kind, byte bagSlot)
+        => ChangeAsync(owner, kind, spectre => SpectreBag.EquipAsync(spectre, bagSlot));
+
+    /// <summary>
+    /// Gives the zen of a summoned spectre of a player to the player.
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <returns>The task.</returns>
+    internal ValueTask TakeMoneyAsync(Player owner, SpectreKind kind)
+        => ChangeAsync(owner, kind, SpectreBag.TakeMoneyAsync);
+
+    /// <summary>
+    /// Saves the MU Helper configuration of a summoned spectre of a player, which the MU Helper window of the client sent
+    /// with the usual save request (see <see cref="SpectreHelperConfiguration"/>).
+    /// </summary>
+    /// <param name="owner">The owner.</param>
+    /// <param name="kind">The kind of the spectre.</param>
+    /// <param name="data">The configuration.</param>
+    /// <returns>The task.</returns>
+    internal ValueTask SetHelperAsync(Player owner, SpectreKind kind, byte[] data)
+        => ChangeAsync(owner, kind, spectre => SaveHelperAsync(spectre, data), allowReleased: true);
+
+    private static async ValueTask<string?> SaveHelperAsync(SpectrePlayer spectre, byte[] data)
+    {
+        if (spectre.SelectedCharacter is not { } character)
+        {
+            return null;
+        }
+
+        spectre.HelperConfiguration.Set(data);
+        spectre.HelperConfiguration.Save(character);
+        await spectre.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+        await SendHelperAsync(spectre).ConfigureAwait(false);
+        return $"Guardaste el helper de tu espectro {GetKindName(spectre.Kind)}.";
+    }
 
     private static bool IsInGame(Player player)
     {
@@ -587,7 +960,70 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
             StatAttributes.Select(stat => (int)attributes[stat]).ToArray(),
             GetStatPercentages(character, spectre.Kind),
             equipment,
-            equipment.Select(item => item is null ? string.Empty : SpectreEquipment.Describe(item)).ToArray());
+            equipment.Select(item => item is null ? string.Empty : SpectreEquipment.Describe(item)).ToArray(),
+            GetReleaseFlags(spectre));
+    }
+
+    private static byte GetReleaseFlags(SpectrePlayer spectre)
+    {
+        var flags = SpectrePanelEntry.ReleaseNone;
+        var required = spectre.Configuration.ReleaseRequiredResets;
+        if (required > 0 && (spectre.Attributes?[Stats.Resets] ?? 0) >= required)
+        {
+            flags |= SpectrePanelEntry.ReleaseAllowed;
+        }
+
+        if (spectre.IsReleased)
+        {
+            flags |= SpectrePanelEntry.ReleaseActive;
+        }
+
+        return flags;
+    }
+
+    private static async ValueTask ShowReleasedAsync(Player owner, SpectrePlayer spectre)
+    {
+        var place = spectre.ReleaseTarget is { } target ? $" en {SpectreRelease.GetName(owner, target.Map)}" : string.Empty;
+        await owner.ShowBlueMessageAsync($"Tu espectro {GetKindName(spectre.Kind)} esta liberado{place}. Traelo con Invocar para cambiar su equipo o su bolsa.").ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Brings a released spectre back to its owner: it joins the party again and follows the owner.
+    /// </summary>
+    private static async ValueTask RecallAsync(Player owner, SpectrePlayer spectre)
+    {
+        if (owner.GetPlayerParty() is not null)
+        {
+            await owner.ShowBlueMessageAsync("No podes traer a tu espectro estando en party con otros jugadores.").ConfigureAwait(false);
+            return;
+        }
+
+        if (IsInMiniGameOrDuel(owner))
+        {
+            await owner.ShowBlueMessageAsync("No podes traer a tu espectro desde un evento o un duelo.").ConfigureAwait(false);
+            return;
+        }
+
+        spectre.PendingBotActions.Enqueue(async () =>
+        {
+            if (!spectre.IsReleased)
+            {
+                return;
+            }
+
+            // It joins the party while it's still released, so that the maintenance (ExecuteTaskAsync) never sees a
+            // following spectre outside of the party.
+            if (!await SpectreParty.JoinOwnerAsync(spectre).ConfigureAwait(false))
+            {
+                await owner.ShowBlueMessageAsync("Tu espectro no pudo entrar a tu party.").ConfigureAwait(false);
+                return;
+            }
+
+            await spectre.ReturnToOwnerAsync().ConfigureAwait(false);
+            await owner.ShowBlueMessageAsync($"Tu espectro {GetKindName(spectre.Kind)} volvio con vos.").ConfigureAwait(false);
+            await SendPanelAsync(owner).ConfigureAwait(false);
+            await SendReleaseAsync(owner, spectre.Kind, false).ConfigureAwait(false);
+        });
     }
 
     private static async ValueTask ChangeEquipmentAsync(Player owner, SpectreKind kind, Func<SpectrePlayer, ValueTask<string>> change)
@@ -595,6 +1031,12 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
         if (!Owners.TryGetValue(owner, out var state) || !state.Spectres.TryGetValue(kind, out var spectre))
         {
             await owner.ShowBlueMessageAsync($"Primero invoca a tu espectro {GetKindName(kind)}.").ConfigureAwait(false);
+            return;
+        }
+
+        if (spectre.IsReleased)
+        {
+            await ShowReleasedAsync(owner, spectre).ConfigureAwait(false);
             return;
         }
 
@@ -615,6 +1057,78 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
             await owner.ShowBlueMessageAsync(message).ConfigureAwait(false);
             await SendPanelAsync(owner).ConfigureAwait(false);
         });
+    }
+
+    private static async ValueTask ChangeAsync(Player owner, SpectreKind kind, Func<SpectrePlayer, ValueTask<string?>> change, bool allowReleased = false)
+    {
+        if (!Owners.TryGetValue(owner, out var state) || !state.Spectres.TryGetValue(kind, out var spectre))
+        {
+            await owner.ShowBlueMessageAsync($"Primero invoca a tu espectro {GetKindName(kind)}.").ConfigureAwait(false);
+            return;
+        }
+
+        if (spectre.IsReleased && !allowReleased)
+        {
+            // Its bag holds what it farmed: it comes back first, so that nothing is moved over the distance.
+            await ShowReleasedAsync(owner, spectre).ConfigureAwait(false);
+            await SendBagAsync(spectre).ConfigureAwait(false);
+            return;
+        }
+
+        // Within the tick of the spectre, so that its inventory doesn't change during its combat or loot.
+        spectre.PendingBotActions.Enqueue(async () =>
+        {
+            string? message;
+            try
+            {
+                message = await owner.RunPersistenceExclusiveAsync(() => change(spectre)).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                owner.Logger.LogError(ex, "Error while changing the inventory of the spectre {Name}.", spectre.Name);
+                message = "No se pudo cambiar el inventario del espectro.";
+            }
+
+            if (message is not null)
+            {
+                await owner.ShowBlueMessageAsync(message).ConfigureAwait(false);
+            }
+
+            await SendPanelAsync(owner).ConfigureAwait(false);
+            await SendBagAsync(spectre).ConfigureAwait(false);
+        });
+    }
+
+    private static IReadOnlyList<ushort> GetSkills(SpectrePlayer spectre)
+        => spectre.SkillList?.Skills
+               .Where(entry => entry.Skill is not null)
+               .Select(entry => (ushort)entry.Skill!.Number)
+               .Distinct()
+               .Take(MaximumHelperSkills)
+               .ToList()
+           ?? [];
+
+    /// <summary>
+    /// Gets the class as the client encodes it (like <c>ChangeServerClassTypeToClientClassType</c> of the client):
+    /// the base class in the bits 0-2, the second class in bit 3 and the third class in bit 4.
+    /// </summary>
+    private static byte GetClientClass(byte classNumber)
+        => (byte)((classNumber >> 2) | (((classNumber >> 1) & 1) << 3) | ((classNumber & 1) << 4));
+
+    private static void Park(OwnerState state)
+    {
+        foreach (var spectre in state.Spectres.Values.Where(s => !s.IsParked && !s.IsReleased))
+        {
+            spectre.PendingBotActions.Enqueue(spectre.ParkAsync);
+        }
+    }
+
+    private static void Unpark(OwnerState state)
+    {
+        foreach (var spectre in state.Spectres.Values.Where(s => s.IsParked))
+        {
+            spectre.PendingBotActions.Enqueue(spectre.UnparkAsync);
+        }
     }
 
     private static bool GetsMasterExperience(Player player)
@@ -638,7 +1152,7 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
 
     private static async ValueTask HideAsync(Player owner, OwnerState state)
     {
-        foreach (var kind in state.Spectres.Keys.ToList())
+        foreach (var kind in state.Spectres.Where(entry => !entry.Value.IsReleased).Select(entry => entry.Key).ToList())
         {
             if (state.Spectres.TryRemove(kind, out var spectre))
             {
@@ -722,7 +1236,55 @@ public class SpectreFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, IPlayer
 
         // Points which were earned while the spectre wasn't summoned, e.g. after a change of the percentages.
         BotSkillProgressionPlugIn.CatchUpPendingProgress(spectre);
+        spectre.Died += (_, _) => _ = OnSpectreDiedAsync(spectre);
         return spectre;
+    }
+
+    /// <summary>
+    /// A spectre which a monster killed goes away, and can't be summoned again until its cooldown is over.
+    /// </summary>
+    private static async Task OnSpectreDiedAsync(SpectrePlayer spectre)
+    {
+        try
+        {
+            var owner = spectre.Owner;
+            var resets = (int)(spectre.Attributes?[Stats.Resets] ?? 0);
+            var cooldown = GetDeathCooldown(resets);
+            if (owner.SelectedCharacter is { } character)
+            {
+                DeathCooldowns[(character.Name, spectre.Kind)] = DateTime.UtcNow + cooldown;
+            }
+
+            // Lets the clients show the death before the spectre goes away.
+            await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            if (Owners.TryGetValue(owner, out var state) && state.Spectres.TryGetValue(spectre.Kind, out var current) && current == spectre)
+            {
+                await DismissAsync(owner, spectre.Kind).ConfigureAwait(false);
+            }
+
+            await owner.ShowBlueMessageAsync($"Tu espectro {GetKindName(spectre.Kind)} murio. Podes volver a invocarlo en {FormatTime(cooldown)}.").ConfigureAwait(false);
+            await SendPanelAsync(owner).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            spectre.Logger.LogError(ex, "Error after the death of the spectre {Name}.", spectre.Name);
+        }
+    }
+
+    /// <summary>
+    /// Gets the time after its death until a spectre can be summoned again.
+    /// </summary>
+    /// <param name="resets">The resets of the spectre.</param>
+    /// <returns>The cooldown.</returns>
+    private static TimeSpan GetDeathCooldown(int resets)
+        => DeathCooldownSteps.First(step => resets >= step.Resets).Cooldown;
+
+    private static string FormatTime(TimeSpan time)
+    {
+        var seconds = (int)Math.Ceiling(time.TotalSeconds);
+        return seconds >= 60
+            ? (seconds % 60 == 0 ? $"{seconds / 60} min" : $"{seconds / 60} min {seconds % 60} s")
+            : $"{seconds} s";
     }
 
     private static async ValueTask<string?> GetOrCreateCharacterAsync(Player owner, SpectreKind kind)

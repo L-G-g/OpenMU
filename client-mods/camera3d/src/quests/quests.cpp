@@ -429,10 +429,28 @@ namespace
     }
 
     // --- Seguimiento ---
+    // La lista del grupo (arriba a la derecha, 0x0084BB60: desde y=15 aprox., 27 por miembro) toma el mouse y tapaba
+    // el boton de minimizar: con los espectros en el grupo siempre hay lista. El seguimiento va debajo de ella.
+    constexpr DWORD PartyCountAddress = 0x081F6B6C;
+    constexpr float PartyListTop = 15.0f;
+    constexpr float PartyMemberHeight = 27.0f;
+
+    float TrackerTop()
+    {
+        const int members = *reinterpret_cast<const int*>(PartyCountAddress);
+        if (members <= 0 || members > 10)
+        {
+            return g_trackerTop;
+        }
+
+        const float partyBottom = PartyListTop + members * PartyMemberHeight;
+        return partyBottom > g_trackerTop ? partyBottom : g_trackerTop;
+    }
+
     Rect TrackerRect()
     {
         // Pegado al borde derecho de la pantalla.
-        return { 640.0f - TrackerWidth, g_trackerTop, TrackerWidth, 8 + g_tracker.size() * LineHeight };
+        return { 640.0f - TrackerWidth, TrackerTop(), TrackerWidth, 8 + g_tracker.size() * LineHeight };
     }
 
     Rect TrackerButtonRect()

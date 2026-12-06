@@ -164,8 +164,9 @@ internal static class SpectreEquipment
     /// </summary>
     /// <param name="spectre">The spectre.</param>
     /// <param name="equipmentSlot">The equipment slot of the spectre.</param>
+    /// <param name="targetSlot">The slot of the inventory of the owner where the owner dropped the item, or <c>null</c> for the first free one.</param>
     /// <returns>The message for the owner.</returns>
-    public static async ValueTask<string> UnequipAsync(SpectrePlayer spectre, byte equipmentSlot)
+    public static async ValueTask<string> UnequipAsync(SpectrePlayer spectre, byte equipmentSlot, byte? targetSlot = null)
     {
         var owner = spectre.Owner;
         if (owner.Inventory is not { } ownerInventory || spectre.Inventory is not { } spectreInventory)
@@ -183,7 +184,7 @@ internal static class SpectreEquipment
             return $"{Describe(item)} es de la evolucion de tu espectro y no se puede quitar.";
         }
 
-        if (ownerInventory.CheckInvSpace(item) is not { } ownerSlot)
+        if ((targetSlot ?? ownerInventory.CheckInvSpace(item)) is not { } ownerSlot || ownerSlot < InventoryConstants.EquippableSlotsCount)
         {
             return "No hay lugar en tu inventario.";
         }
@@ -196,7 +197,7 @@ internal static class SpectreEquipment
         {
             await spectreInventory.AddItemAsync(equipmentSlot, item).ConfigureAwait(false);
             transferContext.Detach(item);
-            return "No se pudo quitar el item.";
+            return targetSlot is null ? "No se pudo quitar el item." : "El item no entra en ese lugar.";
         }
 
         spectre.PersistenceContext.Detach(item);
@@ -221,7 +222,7 @@ internal static class SpectreEquipment
     /// Gets the slots into which a spectre equips an item: weapons into the main hand and shields into the
     /// other hand, like the bots; everything else into any of its slots (rings have two).
     /// </summary>
-    private static IReadOnlyList<byte> GetTargetSlots(ItemDefinition definition)
+    internal static IReadOnlyList<byte> GetTargetSlots(ItemDefinition definition)
     {
         var slots = definition.ItemSlot!.ItemSlots.Select(s => (byte)s).ToList();
         if (definition.Group <= LastWeaponGroup && !definition.IsAmmunition && slots.Contains(InventoryConstants.LeftHandSlot))

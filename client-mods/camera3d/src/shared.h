@@ -166,7 +166,7 @@ using BeforeRenderCallback = void (*)();
 // 2 recien apretada, 3 apretada, 1 recien soltada); puede cambiar estados para que el juego no vea una tecla.
 using KeyTickCallback = void (*)(BYTE* keyStates);
 
-// Click derecho sobre un item equipable del inventario (lugar del servidor: 12 + fila * 8 + columna).
+// Click derecho sobre un item del inventario, sin otra ventana con items abierta (lugar del servidor: 12 + fila * 8 + columna).
 // Devuelve true si lo usa (y el click derecho no hace nada mas).
 using RightClickFilter = bool (*)(int inventorySlot);
 
