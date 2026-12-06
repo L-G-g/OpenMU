@@ -24,7 +24,7 @@
 #include "petrify.h"
 
 #include "../shared.h"
-#include "../ui/peroniaui.h"
+#include "../ui/rebuildui.h"
 
 #include <GL/gl.h>
 #include <math.h>
@@ -359,7 +359,7 @@ namespace
         if (!g_textureTried)
         {
             g_textureTried = true;
-            g_texture = PeroniaUi::LoadTexture(g_texturePath, g_gray);
+            g_texture = RebuildUi::LoadTexture(g_texturePath, g_gray);
             if (g_log)
             {
                 g_log(g_texture != 0 ? "Cinematicas: piedra con %s." : "Cinematicas: no se pudo leer %s; piedra sin textura.",

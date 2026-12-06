@@ -523,8 +523,8 @@ void DrawReleaseBack(int hover)
     }
 
     const Rect window = ReleaseWindow();
-    PeroniaUi::BeginShapes();
-    PeroniaUi::Panel({ window.left, window.top, window.width, window.height }, 0.92f);
+    RebuildUi::BeginShapes();
+    RebuildUi::Panel({ window.left, window.top, window.width, window.height }, 0.92f);
     g_ox = 0;
     g_oy = 0;
     for (int i = 0; i < g_controlCount; i++)
@@ -586,7 +586,7 @@ void DrawReleaseBack(int hover)
         }
     }
 
-    PeroniaUi::EndShapes();
+    RebuildUi::EndShapes();
 }
 
 void DrawReleaseTexts(int hover)

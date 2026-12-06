@@ -50,7 +50,7 @@
 //   - Durante la escena el personaje propio no se dibuja (byte Visible en 0) y el mouse es de la caja de dialogo.
 
 #include "../shared.h"
-#include "../ui/peroniaui.h"
+#include "../ui/rebuildui.h"
 #include "petrify.h"
 
 #include <GL/gl.h>
@@ -117,7 +117,7 @@ namespace
     constexpr int CodeIllusionTemple = 0xBF;
     constexpr BYTE SubCodeDialogue = 0x04, SubCodeRival = 0x05;
     constexpr DWORD RivalMarkDuration = 10000; // la marca se repite cada 4 segundos
-    constexpr int CodeInterface = 0xFF;        // interfaz de PeroniaMU
+    constexpr int CodeInterface = 0xFF;        // interfaz de RebuildMu
     constexpr BYTE SubCodeStoryScene = 0x30;
     constexpr BYTE SubCodeMemory = 0x31, SubCodeCurtain = 0x32, SubCodeRunner = 0x33, SubCodePetrify = 0x34, SubCodePointChain = 0x35;
     constexpr DWORD CurtainSceneTimeout = 15000; // ms de telon esperando el recuerdo
@@ -239,7 +239,7 @@ namespace
     constexpr float ButtonWidth = 110.0f, ButtonHeight = 22.0f;
     constexpr float BoxPadding = 14.0f, TitleHeight = 24.0f;
 
-    using Rect = PeroniaUi::Rect;
+    using Rect = RebuildUi::Rect;
 
     constexpr int ButtonNone = -1;
     constexpr int ButtonClose = -2; // Escape: cierra sin elegir
@@ -1359,7 +1359,7 @@ namespace
     }
 
     // El estilo de la ventana de las quests (quests.dll): fondo negro, doble linea dorada, separador bajo el titulo y
-    // los botones de peroniaui.
+    // los botones de rebuildui.
     void DrawShapes(int hover)
     {
         BeginShapes();
@@ -1378,7 +1378,7 @@ namespace
         glPopAttrib();
         if (SceneVisible() && ButtonsEnabled())
         {
-            PeroniaUi::BeginShapes();
+            RebuildUi::BeginShapes();
             for (int button = 0; button < VisibleButtons(); button++)
             {
                 // El primero es el que sigue la historia (o el duelo): con resplandor, salvo que solo cierre.
@@ -1387,17 +1387,17 @@ namespace
                     && (!LastPage() || (!g_buttons[0].command.empty() && g_buttons[0].command != g_closeCommand));
                 if (main)
                 {
-                    PeroniaUi::Glow(rect, button == hover ? 1.0f : 0.6f);
+                    RebuildUi::Glow(rect, button == hover ? 1.0f : 0.6f);
                 }
 
-                PeroniaUi::MetalButton(rect, PeroniaUi::StateOf(rect, true));
+                RebuildUi::MetalButton(rect, RebuildUi::StateOf(rect, true));
                 if (main)
                 {
-                    PeroniaUi::Shine(rect);
+                    RebuildUi::Shine(rect);
                 }
             }
 
-            PeroniaUi::EndShapes();
+            RebuildUi::EndShapes();
         }
 
         const float darkness = Darkness();
@@ -1436,7 +1436,7 @@ namespace
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
         const DWORD savedText = *reinterpret_cast<DWORD*>(renderer + 0x10);
         const DWORD savedBackground = *reinterpret_cast<DWORD*>(renderer + 0x14);
-        Text(g_title.c_str(), BoxLeft + BoxPadding, BoxTop + 7, BoxWidth - BoxPadding * 2, SortLeft, PeroniaUi::GoldText, true);
+        Text(g_title.c_str(), BoxLeft + BoxPadding, BoxTop + 7, BoxWidth - BoxPadding * 2, SortLeft, RebuildUi::GoldText, true);
 
         // El texto aparece de a poco.
         float top = BoxTop + TitleHeight + 6;
@@ -1478,16 +1478,16 @@ namespace
         reinterpret_cast<SetFontType>(SetFontFunction)(RenderText, nullptr, *NormalFont);
         reinterpret_cast<void(__cdecl*)()>(DisableAlphaBlendFunction)();
 
-        // Los textos de los botones, con el estilo de peroniaui (despues de reponer el texto del juego).
+        // Los textos de los botones, con el estilo de rebuildui (despues de reponer el texto del juego).
         if (ButtonsEnabled())
         {
             for (int button = 0; button < VisibleButtons(); button++)
             {
                 const Rect rect = ButtonRect(button);
-                const auto state = PeroniaUi::StateOf(rect, true);
-                PeroniaUi::ButtonText(rect, LastPage() ? g_buttons[button].label.c_str() : "Continuar",
-                    state == PeroniaUi::ButtonState::Normal ? PeroniaUi::GoldText : PeroniaUi::GoldTextHover, button == 0,
-                    state == PeroniaUi::ButtonState::Pressed);
+                const auto state = RebuildUi::StateOf(rect, true);
+                RebuildUi::ButtonText(rect, LastPage() ? g_buttons[button].label.c_str() : "Continuar",
+                    state == RebuildUi::ButtonState::Normal ? RebuildUi::GoldText : RebuildUi::GoldTextHover, button == 0,
+                    state == RebuildUi::ButtonState::Pressed);
             }
         }
     }
@@ -1624,7 +1624,7 @@ extern "C" __declspec(dllexport) bool StartCinematicas(const CinematicasHost* ho
     g_nextDraw = reinterpret_cast<DrawType>(draw);
     g_nextMouse = reinterpret_cast<MouseType>(mouse);
     g_nextMouseOnUi = reinterpret_cast<MouseOnUiType>(mouseOnUi);
-    PeroniaUi::Initialize(host->iniPath, host->log);
+    RebuildUi::Initialize(host->iniPath, host->log);
     BYTE jump[5] = { 0xE9 };
     *reinterpret_cast<DWORD*>(jump + 1) = reinterpret_cast<DWORD>(&MouseOnUiHook) - (MouseOnUiFunction + 5);
     if (!WriteCode(MouseOnUiFunction, jump, sizeof(jump)) || !RedirectCall(MouseCallSite, &MouseHook)

@@ -46,7 +46,7 @@
 
 #include "../shared.h"
 #include "../tokenshop/icons.h"
-#include "../ui/peroniaui.h"
+#include "../ui/rebuildui.h"
 
 #include <GL/gl.h>
 #include <math.h>
@@ -2205,10 +2205,10 @@ namespace
         if (!g_iconTried)
         {
             g_iconTried = true;
-            g_iconTexture = PeroniaUi::CreateMaskTexture(TokenShopIcons, TokenShopIconSize * TokenShopIconCount, TokenShopIconSize);
+            g_iconTexture = RebuildUi::CreateMaskTexture(TokenShopIcons, TokenShopIconSize * TokenShopIconCount, TokenShopIconSize);
         }
 
-        PeroniaUi::BeginShapes();
+        RebuildUi::BeginShapes();
         for (int i = 0; i < g_controlCount; i++)
         {
             const Control& control = g_controls[i];
@@ -2220,32 +2220,32 @@ namespace
             const int tab = control.id - CtlTab;
             const float push = ButtonState(control, hover) == 2 ? 1.0f : 0.0f;
             const float iconHeight = control.rect.height - 6.0f;
-            const float iconWidth = PeroniaUi::SquareWidth(iconHeight);
-            const PeroniaUi::Rect icon = { control.rect.left + (control.rect.width - iconWidth) / 2 + push,
+            const float iconWidth = RebuildUi::SquareWidth(iconHeight);
+            const RebuildUi::Rect icon = { control.rect.left + (control.rect.width - iconWidth) / 2 + push,
                 control.rect.top + (control.rect.height - iconHeight) / 2 + push, iconWidth, iconHeight };
-            const PeroniaUi::Rect shadow = { icon.left + 1.0f, icon.top + 1.0f, icon.width, icon.height };
+            const RebuildUi::Rect shadow = { icon.left + 1.0f, icon.top + 1.0f, icon.width, icon.height };
             const float u0 = static_cast<float>(KindIcon[tab]) / TokenShopIconCount;
             const float u1 = static_cast<float>(KindIcon[tab] + 1) / TokenShopIconCount;
-            PeroniaUi::MaskIcon(g_iconTexture, shadow, u0, u1, 0.10f, 0.06f, 0.0f, 0.85f);
+            RebuildUi::MaskIcon(g_iconTexture, shadow, u0, u1, 0.10f, 0.06f, 0.0f, 0.85f);
             if (control.checked)
             {
-                PeroniaUi::MaskIcon(g_iconTexture, icon, u0, u1, 1.0f, 0.93f, 0.59f, 1.0f);
+                RebuildUi::MaskIcon(g_iconTexture, icon, u0, u1, 1.0f, 0.93f, 0.59f, 1.0f);
             }
             else if (control.id == hover)
             {
-                PeroniaUi::MaskIcon(g_iconTexture, icon, u0, u1, 1.0f, 0.82f, 0.24f, 1.0f);
+                RebuildUi::MaskIcon(g_iconTexture, icon, u0, u1, 1.0f, 0.82f, 0.24f, 1.0f);
             }
             else if (IsLocked(tab))
             {
-                PeroniaUi::MaskIcon(g_iconTexture, icon, u0, u1, 0.45f, 0.43f, 0.40f, 1.0f);
+                RebuildUi::MaskIcon(g_iconTexture, icon, u0, u1, 0.45f, 0.43f, 0.40f, 1.0f);
             }
             else
             {
-                PeroniaUi::MaskIcon(g_iconTexture, icon, u0, u1, 0.62f, 0.52f, 0.26f, 1.0f);
+                RebuildUi::MaskIcon(g_iconTexture, icon, u0, u1, 0.62f, 0.52f, 0.26f, 1.0f);
             }
         }
 
-        PeroniaUi::EndShapes();
+        RebuildUi::EndShapes();
     }
 
     void DrawImages(int hover)
@@ -2815,7 +2815,7 @@ extern "C" __declspec(dllexport) bool StartEspectros(const EspectrosHost* host)
     }
 
     g_log = host->log;
-    PeroniaUi::Initialize(host->iniPath, host->log);
+    RebuildUi::Initialize(host->iniPath, host->log);
     g_alpha = ReadFloat(host->iniPath, "Alpha", g_alpha);
     g_infoLeft = ReadFloat(host->iniPath, "InfoLeft", g_infoLeft);
     g_inventoryLeft = ReadFloat(host->iniPath, "InventoryLeft", g_inventoryLeft);

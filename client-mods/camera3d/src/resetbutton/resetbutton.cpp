@@ -107,7 +107,7 @@ namespace
     // boton no se dibuja ni toma el click, que es de esa ventana (antes el click reseteaba al personaje).
     using CoversType = bool(__cdecl*)(float left, float top, float width, float height);
 
-    bool CoveredByOtherWindow(const PeroniaUi::Rect& rect)
+    bool CoveredByOtherWindow(const RebuildUi::Rect& rect)
     {
         static CoversType covers = nullptr;
         static bool resolved = false;
@@ -135,8 +135,8 @@ namespace
             return !CoveredByOtherWindow(MiniRect());
         }
 
-        const PeroniaUi::Rect button = ButtonRect();
-        const PeroniaUi::Rect minimize = MinimizeRect();
+        const RebuildUi::Rect button = ButtonRect();
+        const RebuildUi::Rect minimize = MinimizeRect();
         return !CoveredByOtherWindow({ button.left, button.top, minimize.Right() - button.left, button.height });
     }
 

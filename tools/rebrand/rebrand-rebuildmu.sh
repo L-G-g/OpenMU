@@ -12,7 +12,7 @@ if [ -e client-mods/camera3d/src/ui/peroniaui.h ]; then git mv client-mods/camer
 if [ -e client-mods/camera3d/src/ui/peroniaui.cpp ]; then git mv client-mods/camera3d/src/ui/peroniaui.cpp client-mods/camera3d/src/ui/rebuildui.cpp; fi
 if [ -d deploy/peronia-portal ]; then git mv deploy/peronia-portal deploy/rebuildmu-portal; fi
 
-files=$(git grep -I -l -E 'PeroniaMU|PeroniaUi|peroniaui|PERONIA MU|PeroniaPrices|AddPeroniaPortal|peronia-portal|Peronia changes|peroniamu[.]duckdns|peronia_session|"PeroniaPortal"' -- ':!tools/rebrand' || true)
+files=$(git grep -I -l -E 'PeroniaMU|PeroniaUi|peroniaui|PERONIA MU|PeroniaPrices|AddPeroniaPortal|peronia-portal|Peronia changes|peroniamu[.]duckdns|peronia_session|"PeroniaPortal"' -- ':!tools/rebrand' ':!deploy/rebuildmu-portal/cambio-de-dominio.md' || true)
 [ -z "$files" ] && { echo "Nada que cambiar."; exit 0; }
 
 # La seccion vieja [PeroniaUi] del ini se protege y se re-pone despues (respaldo en rebuildui.cpp).
@@ -34,4 +34,4 @@ echo "$files" | xargs sed -i \
   -e 's/\[__OLD_UI_SECTION__\]/[PeroniaUi]/g'
 
 echo "Quedan (deberian ser solo cosas vivas):"
-git grep -n -I -i peronia -- ':!tools/rebrand' || true
+git grep -n -I -i peronia -- ':!tools/rebrand' ':!deploy/rebuildmu-portal/cambio-de-dominio.md' || true

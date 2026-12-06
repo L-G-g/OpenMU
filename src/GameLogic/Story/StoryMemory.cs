@@ -401,7 +401,7 @@ public sealed record StoryMemory(
             new(Mephis, "Estoy listo para el sacrificio."),
         ],
         "Volver a Kalima",
-        "Data\\Sound\\RecuerdoSacrificio.wav"); // a file of the PeroniaMU client, not of the original one
+        "Data\\Sound\\RecuerdoSacrificio.wav"); // a file of the RebuildMu client, not of the original one
 
     /// <summary>
     /// Gets the second memory (shown in Kalima 2, although it happened before the <see cref="Sacrifice"/>): in the church
@@ -456,7 +456,7 @@ public sealed record StoryMemory(
             new(WeddingBride, "Espérame, Mephis."),
         ],
         "Volver a Kalima",
-        "Data\\Sound\\BodaSusurros.wav", // files of the PeroniaMU client, not of the original one
+        "Data\\Sound\\BodaSusurros.wav", // files of the RebuildMu client, not of the original one
         [
             // The guests stop whispering and look at the carpet, where the bride and the groom come in.
             new(WeddingEntrance, Seliane, StoryMemoryCueKind.Turn, new Point(18, 26)),
