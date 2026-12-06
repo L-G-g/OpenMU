@@ -1,7 +1,7 @@
 # Web pública de RebuildMu (portal)
 
 El portal corre dentro del mismo proceso que el server (`openmu-startup`), en el puerto 8090,
-y Caddy lo publica en `https://peroniamu.duckdns.org` con HTTPS automático.
+y Caddy lo publica en `https://rebuildmu.duckdns.org` con HTTPS automático.
 El panel de admin sigue solo en la PC/red local: Caddy no lo expone.
 
 ## Qué hace (fase 1)
@@ -34,7 +34,7 @@ cuando cambia; no hace falta reiniciar nada.
 
 ## Pasos en la PC del server
 
-1. Copiar `Caddyfile`, `docker-compose.portal.yml` y `noticias.md` a `deploy/all-in-one/`.
+1. (Cambio de dominio: ver `cambio-de-dominio.md`.) Copiar `Caddyfile`, `docker-compose.portal.yml` y `noticias.md` a `deploy/all-in-one/`.
 2. En `deploy/all-in-one/.env` agregar `PORTAL_INVITE_CODES=...` (no se sube a GitHub).
 3. Liberar el puerto 80: en `docker-compose.yml`, el servicio `nginx-80` pasa de `127.0.0.1:80:80` a `127.0.0.1:8088:80`.
 4. En el router, redirigir TCP 80 y 443 a 192.168.0.50.

@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Delegated (plan approved by Gabi on 2026-11-07): React + Vite + TypeScript + Tailwind in `web/portal`, served by a C# ASP.NET Core host (`src/Web/Portal`) inside the OpenMU all-in-one process, built in the Docker image. Public behind Caddy (HTTPS) at `peroniamu.duckdns.org`.
+Delegated (plan approved by Gabi on 2026-11-07): React + Vite + TypeScript + Tailwind in `web/portal`, served by a C# ASP.NET Core host (`src/Web/Portal`) inside the OpenMU all-in-one process, built in the Docker image. Public behind Caddy (HTTPS) at `rebuildmu.duckdns.org`.
 
 ## Users
 

@@ -98,7 +98,7 @@ public sealed class PortalHost : IHostedService, IAsyncDisposable
             this._settings,
             provider.GetRequiredService<ILogger<PortalCommunityService>>()));
 
-        var dataProtection = builder.Services.AddDataProtection().SetApplicationName("PeroniaPortal");
+        var dataProtection = builder.Services.AddDataProtection().SetApplicationName("RebuildMuPortal");
         if (!string.IsNullOrWhiteSpace(this._settings.KeyDirectory))
         {
             try
@@ -123,7 +123,7 @@ public sealed class PortalHost : IHostedService, IAsyncDisposable
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(options =>
             {
-                options.Cookie.Name = "peronia_session";
+                options.Cookie.Name = "rebuildmu_session";
                 options.Cookie.HttpOnly = true;
                 options.Cookie.SameSite = SameSiteMode.Strict;
                 options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
