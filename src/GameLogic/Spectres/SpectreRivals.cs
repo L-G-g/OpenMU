@@ -67,7 +67,7 @@ internal static class SpectreRivals
     /// <summary>
     /// The number of slots for actors of scenes per owner character.
     /// </summary>
-    private const int SceneActorsPerOwner = 6;
+    private const int SceneActorsPerOwner = 7;
 
     /// <summary>
     /// The first byte of the key configuration of an actor of a scene of the story mode.
@@ -278,6 +278,17 @@ internal static class SpectreRivals
         else
         {
             // The character is created below.
+        }
+
+        // The slot of a name may have changed (for example when a scene got more actors): the old character goes.
+        if (account.Characters.FirstOrDefault(c => c.Name == name && c.CharacterSlot != slot) is { } moved)
+        {
+            account.Characters.Remove(moved);
+            await context.DeleteAsync(moved).ConfigureAwait(false);
+            if (!await context.SaveChangesAsync().ConfigureAwait(false))
+            {
+                return null;
+            }
         }
 
         var characterClass = gameContext.Configuration.CharacterClasses.FirstOrDefault(c => c.Number == SpectreClasses.GetClassNumber(kind));
