@@ -1,8 +1,8 @@
 // resetbutton.dll - Boton "Reset" para el cliente MU 1.04d con camera3d.dll.
 //
 // Cuando el personaje puede resetear (nivel, zen, limite de resets e items, lo mismo que pide /reset), aparece un
-// boton "Reset" abajo en el centro de la pantalla, arriba de la barra de habilidades, con el estilo de PeroniaMU
-// (src\ui\peroniaui.h): marco de metal oscuro, letras doradas y un resplandor dorado detras. El click manda el chat
+// boton "Reset" abajo en el centro de la pantalla, arriba de la barra de habilidades, con el estilo de RebuildMu
+// (src\ui\rebuildui.h): marco de metal oscuro, letras doradas y un resplandor dorado detras. El click manda el chat
 // "/reset", como si el jugador lo escribiera.
 //
 // A la derecha del boton hay un botoncito de minimizar (una raya dorada): lo achica a un cuadradito con una "R",
@@ -19,10 +19,11 @@
 //   - Dibujo (0x004D9CCC, despues de la interfaz): dibuja el boton y despues llama a lo que habia.
 //   - Mouse (0x00860998 y el salto en 0x00860910): con el mouse sobre el boton ninguna ventana ni el mundo lo reciben;
 //     el click (al soltar, 0x00790F00) manda /reset.
+//   - Si la ventana de espectros (espectros.dll, funcion EspectrosCovers) tapa el boton, no se dibuja ni toma el mouse.
 //   - El chat se manda con la funcion del juego (0x005BDE40) cuando su espera (0x08793728) lo permite.
 
 #include "../shared.h"
-#include "../ui/peroniaui.h"
+#include "../ui/rebuildui.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -84,27 +85,59 @@ namespace
     bool g_sendPending = false;
     DWORD g_clickTick = 0;
 
-    PeroniaUi::Rect ButtonRect()
+    RebuildUi::Rect ButtonRect()
     {
         return { (640.0f - g_width) / 2, g_bottom - g_height, g_width, g_height };
     }
 
-    PeroniaUi::Rect MinimizeRect()
+    RebuildUi::Rect MinimizeRect()
     {
-        const PeroniaUi::Rect button = ButtonRect();
+        const RebuildUi::Rect button = ButtonRect();
         return { button.Right() + MinimizeGap, button.top + (button.height - MinimizeSize) / 2,
-            PeroniaUi::SquareWidth(MinimizeSize), MinimizeSize };
+            RebuildUi::SquareWidth(MinimizeSize), MinimizeSize };
     }
 
-    PeroniaUi::Rect MiniRect()
+    RebuildUi::Rect MiniRect()
     {
-        const float width = PeroniaUi::SquareWidth(g_miniSize);
+        const float width = RebuildUi::SquareWidth(g_miniSize);
         return { g_miniRight - width, g_miniBottom - g_miniSize, width, g_miniSize };
+    }
+
+    // La ventana de espectros (espectros.dll) puede tapar el boton: su "Sacar todo" queda justo encima. Entonces el
+    // boton no se dibuja ni toma el click, que es de esa ventana (antes el click reseteaba al personaje).
+    using CoversType = bool(__cdecl*)(float left, float top, float width, float height);
+
+    bool CoveredByOtherWindow(const RebuildUi::Rect& rect)
+    {
+        static CoversType covers = nullptr;
+        static bool resolved = false;
+        if (!resolved)
+        {
+            if (const HMODULE espectros = GetModuleHandleA("espectros.dll"))
+            {
+                covers = reinterpret_cast<CoversType>(GetProcAddress(espectros, "EspectrosCovers"));
+                resolved = true;
+            }
+        }
+
+        return covers != nullptr && covers(rect.left, rect.top, rect.width, rect.height);
     }
 
     bool Visible()
     {
-        return g_available && (g_clickTick == 0 || GetTickCount() - g_clickTick > ClickWait);
+        if (!g_available || (g_clickTick != 0 && GetTickCount() - g_clickTick <= ClickWait))
+        {
+            return false;
+        }
+
+        if (g_minimized)
+        {
+            return !CoveredByOtherWindow(MiniRect());
+        }
+
+        const RebuildUi::Rect button = ButtonRect();
+        const RebuildUi::Rect minimize = MinimizeRect();
+        return !CoveredByOtherWindow({ button.left, button.top, minimize.Right() - button.left, button.height });
     }
 
     int __cdecl PacketHook(int code, BYTE* packet, int size, int encrypted)
@@ -160,13 +193,13 @@ namespace
         {
             if (g_minimized)
             {
-                g_mouseOver = PeroniaUi::MouseInside(MiniRect()) ? Part::Mini : Part::None;
+                g_mouseOver = RebuildUi::MouseInside(MiniRect()) ? Part::Mini : Part::None;
             }
-            else if (PeroniaUi::MouseInside(ButtonRect()))
+            else if (RebuildUi::MouseInside(ButtonRect()))
             {
                 g_mouseOver = Part::Button;
             }
-            else if (PeroniaUi::MouseInside(MinimizeRect()))
+            else if (RebuildUi::MouseInside(MinimizeRect()))
             {
                 g_mouseOver = Part::Minimize;
             }
@@ -224,17 +257,17 @@ namespace
     {
         __try
         {
-            const PeroniaUi::Rect rect = ButtonRect();
-            const PeroniaUi::ButtonState state = PeroniaUi::StateOf(rect, true);
-            const bool hover = state == PeroniaUi::ButtonState::Hover || state == PeroniaUi::ButtonState::Pressed;
-            PeroniaUi::BeginShapes();
-            PeroniaUi::Glow(rect, hover ? 1.0f : 0.8f);
-            PeroniaUi::MetalButton(rect, state);
-            PeroniaUi::Shine(rect);
-            PeroniaUi::MinimizeButton(MinimizeRect(), PeroniaUi::StateOf(MinimizeRect(), true));
-            PeroniaUi::EndShapes();
-            PeroniaUi::ButtonText(rect, g_text, hover ? PeroniaUi::GoldTextHover : PeroniaUi::GoldText, true,
-                state == PeroniaUi::ButtonState::Pressed, g_fontSize);
+            const RebuildUi::Rect rect = ButtonRect();
+            const RebuildUi::ButtonState state = RebuildUi::StateOf(rect, true);
+            const bool hover = state == RebuildUi::ButtonState::Hover || state == RebuildUi::ButtonState::Pressed;
+            RebuildUi::BeginShapes();
+            RebuildUi::Glow(rect, hover ? 1.0f : 0.8f);
+            RebuildUi::MetalButton(rect, state);
+            RebuildUi::Shine(rect);
+            RebuildUi::MinimizeButton(MinimizeRect(), RebuildUi::StateOf(MinimizeRect(), true));
+            RebuildUi::EndShapes();
+            RebuildUi::ButtonText(rect, g_text, hover ? RebuildUi::GoldTextHover : RebuildUi::GoldText, true,
+                state == RebuildUi::ButtonState::Pressed, g_fontSize);
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
@@ -246,15 +279,15 @@ namespace
     {
         __try
         {
-            const PeroniaUi::Rect rect = MiniRect();
-            const PeroniaUi::ButtonState state = PeroniaUi::StateOf(rect, true);
-            const bool hover = state == PeroniaUi::ButtonState::Hover || state == PeroniaUi::ButtonState::Pressed;
-            PeroniaUi::BeginShapes();
-            PeroniaUi::Glow(rect, hover ? 0.7f : 0.45f);
-            PeroniaUi::SmallButton(rect, state);
-            PeroniaUi::EndShapes();
-            PeroniaUi::ButtonText(rect, "R", hover ? PeroniaUi::GoldTextHover : PeroniaUi::GoldText, true,
-                state == PeroniaUi::ButtonState::Pressed, g_miniSize * 0.7f);
+            const RebuildUi::Rect rect = MiniRect();
+            const RebuildUi::ButtonState state = RebuildUi::StateOf(rect, true);
+            const bool hover = state == RebuildUi::ButtonState::Hover || state == RebuildUi::ButtonState::Pressed;
+            RebuildUi::BeginShapes();
+            RebuildUi::Glow(rect, hover ? 0.7f : 0.45f);
+            RebuildUi::SmallButton(rect, state);
+            RebuildUi::EndShapes();
+            RebuildUi::ButtonText(rect, "R", hover ? RebuildUi::GoldTextHover : RebuildUi::GoldText, true,
+                state == RebuildUi::ButtonState::Pressed, g_miniSize * 0.7f);
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
@@ -306,7 +339,7 @@ extern "C" __declspec(dllexport) bool StartResetButton(const ResetButtonHost* ho
     }
 
     g_log = host->log;
-    PeroniaUi::Initialize(host->iniPath, host->log);
+    RebuildUi::Initialize(host->iniPath, host->log);
     g_width = ReadFloat(host->iniPath, "Width", g_width);
     g_height = ReadFloat(host->iniPath, "Height", g_height);
     g_bottom = ReadFloat(host->iniPath, "Bottom", g_bottom);

@@ -5,7 +5,7 @@
 namespace MUnique.OpenMU.GameLogic.Story;
 
 /// <summary>
-/// The script of the story mode of PeroniaMU: its steps and what the actors say.
+/// The script of the story mode of RebuildMu: its steps and what the actors say.
 /// </summary>
 /// <remarks>
 /// The story, as the players find it out: a thousand years ago the wizard Mephis Kundun of the Empire of Mu sealed the
@@ -17,7 +17,7 @@ namespace MUnique.OpenMU.GameLogic.Story;
 /// sent to this time by the dimension wizard Runedil and the sacrifice of the emperor, and looks for allies to destroy
 /// Kundun for good: he's "the stranger".
 /// <para>
-/// The first part has seven steps. A paragraph of a text is a page of the scene, unless it's longer than
+/// The first part has seven steps; the second part starts with the memories of Kalima and the missions of its first act. A paragraph of a text is a page of the scene, unless it's longer than
 /// <see cref="MaximumPageLength"/> (see <see cref="Paginate"/>). The texts of the scenes are Latin-1.
 /// </para>
 /// </remarks>
@@ -69,6 +69,82 @@ public static class StoryScript
     public const int FirstMemory = 8;
 
     /// <summary>
+    /// The number of the step of the second memory (the wedding), which the seer of Kalima 2 shows.
+    /// </summary>
+    public const int SecondMemory = 9;
+
+    /// <summary>
+    /// The number of the step in which Artorias sends the player to Atlans and tells that he comes from the past.
+    /// </summary>
+    public const int SunkenKingdom = 10;
+
+    /// <summary>
+    /// The number of the step in which Lumen asks for the ring of the Lost Tower.
+    /// </summary>
+    public const int Ring = 11;
+
+    /// <summary>
+    /// The number of the step in which Artorias sends the player to the cult of the dungeon of Tarkan.
+    /// </summary>
+    public const int Devotees = 12;
+
+    /// <summary>
+    /// The number of the step of the third memory (the first seal), which the seer of Kalima 3 shows. It was step 10
+    /// before the steps of the first act of the second part (see <see cref="StoryProgress.GetFinishedStep"/>).
+    /// </summary>
+    public const int ThirdMemory = 13;
+
+    /// <summary>
+    /// The number of the step in which Artorias sends his amulet to Rhea, who recognizes the spell of Runedil.
+    /// </summary>
+    public const int RunedilSpell = 14;
+
+    /// <summary>
+    /// The number of the step of the second duel against Artorias, who tells that Lumen is Lemuria.
+    /// </summary>
+    public const int SonOfGaion = 15;
+
+    /// <summary>
+    /// The number of the step in which Lumen confesses that she is Lemuria.
+    /// </summary>
+    public const int Confession = 16;
+
+    /// <summary>
+    /// The number of the step of the fourth memory (Lemuria breaks the stone), which the seer of Kalima 4 shows.
+    /// </summary>
+    public const int FourthMemory = 17;
+
+    /// <summary>
+    /// The number of the step in which Sebina sends the player to the dungeon of Kanturu for the diary of Etramu.
+    /// </summary>
+    public const int EtramuDiary = 18;
+
+    /// <summary>
+    /// The number of the step in which the army of Kundun invades Karutan and Artorias sends the player against its commanders.
+    /// </summary>
+    public const int ArmyAwakens = 19;
+
+    /// <summary>
+    /// The number of the step of the fifth memory (the last stand of Gaion), which the seer of Kalima 5 shows.
+    /// </summary>
+    public const int FifthMemory = 20;
+
+    /// <summary>
+    /// The number of the step in which Lumen sends the player against Balgass in Crywolf, and Artorias hears about it.
+    /// </summary>
+    public const int WolfAltars = 21;
+
+    /// <summary>
+    /// The number of the step of the sixth memory (the seal of a thousand years), which the seer of Kalima 6 shows.
+    /// </summary>
+    public const int SixthMemory = 22;
+
+    /// <summary>
+    /// The number of the step in which Sebina sends the player against Selupan in Raklion for the rest of the page of Etramu.
+    /// </summary>
+    public const int LastPage = 23;
+
+    /// <summary>
     /// The number of the last step of the first part, in which Lumen opens the old world.
     /// </summary>
     public const int EndOfFirstPart = OldWorld;
@@ -87,6 +163,30 @@ public static class StoryScript
     /// The name of the stranger for the players who know who it is.
     /// </summary>
     public const string StrangerRealName = "Artorias";
+
+    private const short IcarusNumber = 10;
+
+    private const short AidaNumber = 33;
+
+    /// <summary>
+    /// The number of the dungeon of Tarkan (see <c>DungeonDefaults.TarkanDungeonNumber</c>).
+    /// </summary>
+    private const byte TarkanDungeonNumber = 2;
+
+    /// <summary>
+    /// The number of the dungeon of Kanturu Ruins (see <c>DungeonDefaults.KanturuDungeonNumber</c>).
+    /// </summary>
+    private const byte KanturuDungeonNumber = 3;
+
+    private const short LostTowerNumber = 4;
+
+    private const short AtlansNumber = 7;
+
+    private const short KarutanNumber = 80;
+
+    private const short CrywolfNumber = 34;
+
+    private const short RaklionNumber = 57;
 
     /// <summary>
     /// Gets the steps of the story, in their order.
@@ -208,6 +308,347 @@ public static class StoryScript
             "Viste el primer recuerdo de Kalima.",
             StoryMemory.Sacrifice,
             1),
+        new(
+            SecondMemory,
+            "Recuerdos de Kalima II",
+            StoryActor.Seer,
+            StoryStepKind.Memory,
+            "Ver el recuerdo",
+            _ => StoryMemory.WeddingSeerText,
+            "Las piedras de este nivel todavía no me hablan de ti. Vuelve cuando estés listo.",
+            "Viste el segundo recuerdo de Kalima.",
+            StoryMemory.Wedding,
+            2),
+        new(
+            SunkenKingdom,
+            "El reino sumergido",
+            StoryActor.Stranger,
+            StoryStepKind.Errand,
+            "Acepto",
+            c =>
+            [
+                "Has vuelto. Y por tu mirada, el viejo mundo ya te mostró alguna de sus heridas. Lumen te habrá dicho que soy un traidor. No voy a discutirlo: prefiero mostrarte algo, y que decidas tú.",
+                "Al salir de la Torre Perdida está Atlans, el reino sumergido. Sus criaturas no siempre fueron monstruos. Los Lizard King eran soldados del Imperio: la guardia de las costas. Algo los pudrió por dentro.",
+                $"Tres de ellos son más fuertes que el resto. Los llaman Lizard King Elite. Mátalos y tráeme sus escamas, las del cuello, las que brillan. Quiero que veas con tus propios ojos lo que tienen grabado, {c.PlayerName}.",
+            ],
+            "Todavía no estás listo para lo que hay en el viejo mundo. Hazte más fuerte y vuelve.",
+            "Entregaste las escamas del sello.",
+            Objective: new(StoryObjectiveKind.KillMonster, 3, "Escamas del sello", "Lizard King Elite en Atlans", "Lizard King Elite", AtlansNumber),
+            ProgressText: "Tres escamas de los Lizard King Elite de Atlans. No vuelvas con menos.",
+            TurnInText: c =>
+            [
+                "Míralas de cerca. ¿Ves esas líneas, como venas negras bajo el brillo? No es una enfermedad. Es la marca de un sello que se agrieta.",
+                "Hace mil años, un mago llamado Etramu Renos encerró a Kundun. Sebina ya te habrá hablado de él. Su sello no era eterno: lo hizo para durar mil años, ni un día más. Y esos mil años se están acabando.",
+                "Cuando el sello se debilita, lo primero que se pudre es lo que estuvo cerca de Kundun. Los soldados de Atlans juraron defender al Imperio, y hoy ni siquiera recuerdan quiénes fueron.",
+                $"Te preguntarás cómo sé todo esto. Lo sé porque yo estaba ahí. Vengo de hace mil años, {c.PlayerName}. Crucé el tiempo para estar aquí el día que el sello se rompa. Y ese día está cerca.",
+            ],
+            TurnInLabel: "Continuar"),
+        new(
+            Ring,
+            "El anillo",
+            StoryActor.Lumen,
+            StoryStepKind.Errand,
+            "Lo traeré",
+            c =>
+            [
+                $"{c.PlayerName}, ven, siéntate un momento. No, hoy no te voy a cobrar. Quiero pedirte un favor, y es de los que no se pagan con zen.",
+                "Hace mucho, mucho tiempo, alguien perdió un anillo en la Torre Perdida. Un anillo sencillo, de plata. Las sombras de la torre se quedan con todo lo que brilla, y una de ellas lo lleva encima desde entonces: la recorre desde el primer piso, como si todavía lo buscara a él.",
+                "Busca a la sombra más fuerte, la que llaman Shadow Elite, y tráeme ese anillo. No me preguntes por qué lo quiero. Y no se lo muestres a nadie. A nadie, ¿me entiendes?",
+            ],
+            "Sigue haciéndote fuerte. Cuando llegue el momento, tendré algo que pedirte.",
+            "Le entregaste el anillo a Lumen.",
+            Objective: new(StoryObjectiveKind.KillMonster, 1, "Anillo grabado", "Shadow Elite en Lost Tower 1", "Shadow Elite", LostTowerNumber),
+            ProgressText: "El anillo lo lleva una Shadow Elite, en el primer piso de la Torre Perdida. Ten cuidado: las sombras no sueltan fácil lo que guardan.",
+            TurnInText: c =>
+            [
+                "Lo encontraste... Dámelo. Despacio.",
+                "(Lumen mira el anillo en silencio durante un largo rato. Por dentro tiene dos letras grabadas: M y L.)",
+                $"Era de alguien a quien le prometieron un para siempre que nunca llegó. Es todo lo que voy a decir. Gracias, {c.PlayerName}. No sabes lo que esto significa para mí.",
+                "Y ahora vete, antes de que esta vieja tabernera se ponga a llorar delante de los clientes. Anda.",
+            ],
+            TurnInLabel: "Continuar"),
+        new(
+            Devotees,
+            "Los devotos",
+            StoryActor.Stranger,
+            StoryStepKind.Errand,
+            "Acepto",
+            _ =>
+            [
+                "Hay algo que no te conté. No todos en este mundo quieren que Kundun siga encerrado. Hay quienes lo adoran. Se hacen llamar los devotos, y se esconden en las ruinas del desierto de Tarkan.",
+                "Hace semanas que los sigo. Se reúnen en lo más profundo de la dungeon de Tarkan, y su jefe recibe órdenes de alguien. Quiero saber de quién.",
+                "Entra, acaba con su jefe y busca entre sus cosas: cualquier papel, cualquier marca. Yo no puedo entrar. Me conocen.",
+            ],
+            "Todavía no. Hazte más fuerte y vuelve a buscarme.",
+            "Artorias quemo la carta de los devotos.",
+            Objective: new(StoryObjectiveKind.FinishDungeon, 1, "Carta sin firma", "Completá la dungeon de Tarkan", DungeonNumber: TarkanDungeonNumber),
+            ProgressText: "Los devotos se esconden en la dungeon de Tarkan. Llega hasta el final y tráeme lo que encuentres en su jefe.",
+            TurnInText: _ =>
+            [
+                "Una carta. Sin firma, claro. Léela tú.",
+                "(La carta dice: «La dama de Lorencia agradece su devoción. El oro llegará con la próxima luna. Sigan debilitando el sello, como acordamos. Él volverá, y los que lo esperaron serán recordados.»)",
+                "(Artorias la lee dos veces. Después la acerca a una antorcha y la deja arder hasta que no queda nada.)",
+                "Ya sé quién es. Todavía no es momento. Si te lo digo ahora, harás algo de lo que te vas a arrepentir... y ella lo sabría antes de que cruzaras la puerta. Hazte fuerte. Cuando llegue la hora, vas a tener que elegir sabiendo la verdad.",
+            ],
+            TurnInLabel: "Continuar"),
+        new(
+            ThirdMemory,
+            "Recuerdos de Kalima III",
+            StoryActor.Seer,
+            StoryStepKind.Memory,
+            "Ver el recuerdo",
+            _ => StoryMemory.SealSeerText,
+            "Las piedras de este nivel todavía no me hablan de ti. Vuelve cuando estés listo.",
+            "Viste el tercer recuerdo de Kalima.",
+            StoryMemory.Seal,
+            3),
+        new(
+            RunedilSpell,
+            "El hechizo de Runedil",
+            StoryActor.Stranger,
+            StoryStepKind.Errand,
+            "Lo llevaré",
+            _ =>
+            [
+                "Necesito pedirte algo, y no quiero preguntas. Toma este amuleto. Es lo único que traje de mi tiempo, además de la espada.",
+                "En Elbeland vive una mujer llamada Rhea. Entiende de magia dimensional como pocos en esta época. Llévale el amuleto y pregúntale si todavía funciona. No le digas de quién es.",
+                "Y no se lo cuentes a Lumen. A nadie.",
+            ],
+            "Todavía no. Hazte más fuerte y vuelve a buscarme.",
+            "Rhea reconocio la magia de Runedil.",
+            ProgressText: "Rhea está en Elbeland. Llévale el amuleto. No pierdas el tiempo conmigo.",
+            TurnInText: c =>
+            [
+                "Un amuleto... A ver. (Rhea lo hace girar entre los dedos y la piedra se enciende con una luz violeta.) Esto no es de esta época. Ni de la anterior.",
+                "Conozco esta magia. Es de Runedil, el mago dimensional del Imperio. Las invocadoras todavía estudiamos sus escritos, aunque nadie creía que fueran más que leyendas.",
+                "El amuleto guarda un hechizo que ata a una persona a un sello. Mientras el sello dure, el que lo lleva vive. Por eso pudo cruzar mil años sin envejecer un día.",
+                "¿Entiendes lo que eso significa? Cuando el sello caiga, él se va a ir con él. No morirá peleando: simplemente dejará de estar.",
+                $"(Rhea te devuelve el amuleto.) Dile a tu amigo que su secreto está a salvo conmigo. Pero ahora tú también lo sabes, {c.PlayerName}, y eso pesa.",
+            ],
+            TurnInLabel: "Continuar",
+            TurnInActor: StoryActor.Rhea),
+        new(
+            SonOfGaion,
+            "El hijo de Gaion",
+            StoryActor.Stranger,
+            StoryStepKind.Errand,
+            "Acepto",
+            c =>
+            [
+                $"{c.PlayerName}. Lo que te contó Rhea... no hace falta que digas nada. Sé que lo sabes. No cambia nada: tengo una tarea, y la voy a terminar.",
+                "Pero para terminarla necesito a alguien que no tiemble. En Aida, el bosque de los espíritus, los muertos ya no descansan. El sello se agrieta y ellos lo sienten antes que nadie.",
+                "Limpia ese bosque: trescientos monstruos de Aida. Después vuelve. Quiero ver cuánto creciste desde la primera vez que me enfrentaste.",
+            ],
+            "Todavía no. Hazte más fuerte y vuelve a buscarme.",
+            "Artorias revelo quien es Lumen.",
+            Objective: new(StoryObjectiveKind.KillMonster, 300, "Monstruos de Aida", "Cualquier monstruo de Aida", MapNumber: AidaNumber),
+            ProgressText: "Trescientos monstruos de Aida. Cuando termines, vuelve y desenvaina.",
+            TurnInText: _ =>
+            [
+                "Volviste. Y hueles a bosque muerto. Bien.",
+                "Te voy a contar algo que nunca le conté a nadie en esta época. Mi padre era el general Gaion, el hombre más valiente que conocí. Murió por culpa de una mujer que amó demasiado. Ella abrió una puerta que tenía que quedar cerrada, y mi padre fue el que se puso delante.",
+                "Ahora, desenvaina. Esta vez no me voy a contener.",
+            ],
+            TurnInLabel: "Duelo",
+            DuelAfterTurnIn: true,
+            AfterDuelText: c =>
+            [
+                "Basta... Basta. Me ganaste de verdad. Mi padre te habría dado un lugar en su guardia.",
+                "Te ganaste el derecho a saber. La mujer que abrió aquella puerta se llamaba Lemuria. Era la aprendiz del mago del Imperio, y su prometida.",
+                $"Y no murió, {c.PlayerName}. Sigue viva, mil años después. La tabernera que te sirve cerveza en Lorencia se llama Lemuria.",
+                "No le hagas nada. Todavía no. Si es quien creo, ella misma te lo va a contar. Mírala a los ojos cuando lo haga.",
+            ]),
+        new(
+            Confession,
+            "La confesión",
+            StoryActor.Lumen,
+            StoryStepKind.Errand,
+            "Las traeré",
+            _ =>
+            [
+                "Él te lo contó, ¿verdad? Lo veo en tu cara. Siéntate. Hace mil años que nadie me mira así.",
+                "Sí. Me llamo Lemuria. Fui la aprendiz de Mephis, y iba a ser su esposa. Tú viste la boda en Kalima: sabes que nunca terminó.",
+                "Rompí el sello. Escuchaba a Mephis llamarme desde la piedra, noche tras noche, y no pude más. Lo que salió no era él. Gaion murió por mi culpa, y lo cargo cada día desde entonces. Nunca quise que muriera nadie.",
+                "Pero el obispo lo dijo en el altar: que el lazo que nos unía fuera más fuerte que cualquier sello. Yo le creo. Si ese lazo todavía me ata a Mephis, puede sacarlo del titán.",
+                "Para el rito necesito plumas del Fénix de la Oscuridad, el que anida en Icarus. Tres. Tráemelas... y después decide tú si sigo siendo una traidora.",
+            ],
+            "Sigue haciéndote fuerte. Cuando llegue el momento, tendré algo que contarte.",
+            "Lumen te conto su verdad.",
+            Objective: new(StoryObjectiveKind.KillMonster, 3, "Plumas del Fénix", "Dark Phoenix en Icarus", "Dark Phoenix", IcarusNumber),
+            ProgressText: "Tres plumas del Fénix de la Oscuridad, en Icarus. Cuídate de sus llamas.",
+            TurnInText: c =>
+            [
+                $"Tres plumas... Siguen tibias. Gracias, {c.PlayerName}.",
+                "No te pido que me perdones. Te pido que recuerdes tu promesa: dijiste que lo salvarías. Mephis sigue ahí dentro. Lo sé, porque todavía lo escucho.",
+                "Cuando llegue el día, vas a tener que elegir. Artorias quiere destruirlo. Yo quiero traerlo de vuelta. Los dos tenemos razón, y ese es el problema.",
+            ],
+            TurnInLabel: "Continuar"),
+        new(
+            FourthMemory,
+            "Recuerdos de Kalima IV",
+            StoryActor.Seer,
+            StoryStepKind.Memory,
+            "Ver el recuerdo",
+            _ => StoryMemory.BrideSeerText,
+            "Las piedras de este nivel todavía no me hablan de ti. Vuelve cuando estés listo.",
+            "Viste el cuarto recuerdo de Kalima.",
+            StoryMemory.Bride,
+            4),
+        new(
+            EtramuDiary,
+            "El diario de Etramu",
+            StoryActor.Sebina,
+            StoryStepKind.Errand,
+            "Acepto",
+            c =>
+            [
+                $"Volviste, {c.PlayerName}. Tengo noticias, y no son buenas. El sello de Etramu se debilita más rápido de lo que mi familia calculaba. Lo siento en las velas del templo: ya no arden derecho.",
+                "Mi antepasado tenía un observatorio en las ruinas de Kanturu, lejos de los ojos del Imperio. Allí escribía lo que no se atrevía a decir en voz alta. Si dejó instrucciones para el día en que el sello se agotara, están en su diario.",
+                $"Las ruinas están tomadas por las máquinas de guerra de Kanturu. Completa su dungeon y tráeme el diario. Y, {c.PlayerName}... no se lo muestres a nadie hasta que yo lo lea.",
+            ],
+            "Que la Luz te acompañe. Todavía no es momento de que hablemos.",
+            "Recuperaste el diario de Etramu.",
+            Objective: new(StoryObjectiveKind.FinishDungeon, 1, "Diario de Etramu", "Completá la dungeon de Kanturu", DungeonNumber: KanturuDungeonNumber),
+            ProgressText: "El observatorio de Etramu está en lo profundo de las ruinas de Kanturu. Completa su dungeon y tráeme el diario.",
+            TurnInText: _ =>
+            [
+                "El diario... Tiene su sello en la tapa. Déjame leerlo.",
+                "(Sebina pasa las páginas en silencio. Al llegar a la última, se detiene. Está quemada a la mitad.)",
+                "Escucha lo que dice: «No se lo puede matar sin liberarlo. No se lo puede liberar sin perderlo. Solo queda una puerta...» Y nada más. El fuego se llevó el resto.",
+                "No sé qué puerta es. Y hasta que lo sepa, esto no sale de aquí. Ni Artorias ni Lumen deben leerlo: cada uno haría con la mitad de la verdad algo peor que con ninguna.",
+            ],
+            TurnInLabel: "Continuar"),
+        new(
+            ArmyAwakens,
+            "El ejército despierta",
+            StoryActor.Stranger,
+            StoryStepKind.Errand,
+            "Acepto",
+            c =>
+            [
+                $"Llegas justo, {c.PlayerName}. Mis exploradores no volvieron de Karutan. El último que vi con vida decía lo mismo una y otra vez: «marchan en formación».",
+                "Los monstruos no marchan en formación. Los soldados sí. Es el ejército de Kundun: lo que quedó de la guardia que cayó con él hace mil años. El sello se agrieta y ellos despiertan primero.",
+                "Tienen tres comandantes. Sin ellos, el resto es una jauría sin dueño. Ve a Karutan y mátalos a los tres. Cuando llegues, se van a mostrar: te estaban esperando.",
+            ],
+            "Todavía no. Lo que viene es más grande que tú. Hazte más fuerte.",
+            "Mataste a los comandantes del ejercito de Kundun.",
+            Objective: new(
+                StoryObjectiveKind.SummonedFoes,
+                3,
+                "Comandantes del ejército",
+                "Comandantes en Karutan 1 (45, 70)",
+                MapNumber: KarutanNumber,
+                Foes:
+                [
+                    new(574, 8, 1.5f, 573, 3), // Crypos with Crypta
+                    new(575, 8, 1.5f, 572, 3), // Condra with Gollock
+                    new(576, 8, 1.5f, 571, 3), // Narcondra with Orcus
+                ],
+                SpotX: 45,
+                SpotY: 70),
+            ProgressText: "Tres comandantes en Karutan. Se van a mostrar cuando llegues. No dejes ninguno en pie.",
+            TurnInText: c =>
+            [
+                "Los tres. Bien. Por unos días, Karutan va a tener paz.",
+                "¿Sabes qué es lo peor? Esos soldados llevaban los colores del Imperio. Los mismos que llevaba mi padre. Kundun no solo despertó a su ejército: se quedó con el nuestro.",
+                "(Artorias guarda silencio un momento.) Yo estaba en el trono el día del sacrificio. Vi a Mephis ofrecerse solo, cuando nadie más se atrevía. Mi padre lo admiraba. Decía que era el hombre más valiente de la corte.",
+                $"A veces ya no sé si odio a Kundun... o a lo que le hicieron. No me mires así, {c.PlayerName}. No cambia lo que hay que hacer.",
+            ],
+            TurnInLabel: "Continuar"),
+        new(
+            FifthMemory,
+            "Recuerdos de Kalima V",
+            StoryActor.Seer,
+            StoryStepKind.Memory,
+            "Ver el recuerdo",
+            _ => StoryMemory.GaionSeerText,
+            "Las piedras de este nivel todavía no me hablan de ti. Vuelve cuando estés listo.",
+            "Viste el quinto recuerdo de Kalima.",
+            StoryMemory.LastStand,
+            5),
+        new(
+            WolfAltars,
+            "Los altares del lobo",
+            StoryActor.Lumen,
+            StoryStepKind.Errand,
+            "Iré",
+            _ =>
+            [
+                "Siéntate. Esta vez no te traigo cerveza: te traigo un pedido.",
+                "Los altares de Crywolf no son lo que parecen. Etramu los levantó como anclas de su sello: mientras su fuego arda, el sello no se abre. Y mientras no se abra, Mephis sigue preso.",
+                "Balgass, el señor de los lobos, está allí. Si cae, los altares se debilitan. Mátalo. Y si ves a Artorias por el fuerte... no le digas que te mandé yo. Todavía no.",
+            ],
+            "Todavía no, querido. Crywolf es para los que ya vieron mucho.",
+            "Lumen y Artorias se encontraron en Crywolf.",
+            Objective: new(
+                StoryObjectiveKind.SummonedFoes,
+                1,
+                "Balgass",
+                "Balgass en Crywolf (50, 194)",
+                MapNumber: CrywolfNumber,
+                Foes:
+                [
+                    new(349, 1, 1, 315, 4), // Balgass with Werewolf Heroes
+                ],
+                SpotX: 50,
+                SpotY: 194),
+            ProgressText: "Balgass te espera en Crywolf. Cuando caiga, ve a contárselo a Artorias: él también estaba allí.",
+            TurnInText: c =>
+            [
+                $"Así que fuiste tú. Yo le pedí a la guardia del fuerte que defendiera los altares de Balgass, y tú lo mataste por pedido de ella. Pedíamos lo mismo, {c.PlayerName}, por motivos opuestos.",
+                "(Artorias aprieta los puños.) Ella estaba allí, en el fuerte. Cara a cara, por primera vez en mil años. Me dijo: «Tu padre era un buen hombre. Lo siento».",
+                "Le contesté que se guardara el perdón para cuando lo mereciera. Y se fue sin decir nada más.",
+                "Ella te contará su versión. Yo te doy la mía: mi padre murió porque dudó un segundo. Yo no voy a dudar. Cuando llegue el día, vas a tener que elegir con quién estás.",
+            ],
+            TurnInLabel: "Continuar",
+            TurnInActor: StoryActor.Stranger),
+        new(
+            SixthMemory,
+            "Recuerdos de Kalima VI",
+            StoryActor.Seer,
+            StoryStepKind.Memory,
+            "Ver el recuerdo",
+            _ => StoryMemory.ThousandYearsSeerText,
+            "Las piedras de este nivel todavía no me hablan de ti. Vuelve cuando estés listo.",
+            "Viste el sexto recuerdo de Kalima.",
+            StoryMemory.ThousandYears,
+            6),
+        new(
+            LastPage,
+            "La última página",
+            StoryActor.Sebina,
+            StoryStepKind.Errand,
+            "Acepto",
+            c =>
+            [
+                $"{c.PlayerName}, encontré la otra mitad. O sé dónde está. Etramu no quemó la última página: la partió en dos, y escondió una mitad lejos de su observatorio.",
+                "Los registros del templo hablan de un nido en el hielo de Raklion, donde la reina araña guarda todo lo que brilla. Selupan. Lleva siglos sobre esa media página sin saber lo que es.",
+                "Ve a Raklion. Cuando llegues, ella va a salir a buscarte: siente el sello en ti, como todos los que llevan mucho tiempo cerca de Kundun. Mátala y tráeme la página.",
+            ],
+            "Que la Luz te acompañe. Todavía no es momento de que hablemos.",
+            "Sebina leyo la frase completa de Etramu.",
+            Objective: new(
+                StoryObjectiveKind.SummonedFoes,
+                1,
+                "Media página de Etramu",
+                "Selupan en Raklion (160, 212)",
+                MapNumber: RaklionNumber,
+                Foes:
+                [
+                    new(459, 1, 1, 456, 3), // Selupan with Ice Giants
+                ],
+                SpotX: 160,
+                SpotY: 212),
+            ProgressText: "Selupan guarda la media página en Raklion. Va a salir a tu encuentro cuando llegues.",
+            TurnInText: c =>
+            [
+                "La tienes. Déjame juntarlas... Encajan. Es su letra, sin duda.",
+                "«No se lo puede matar sin liberarlo. No se lo puede liberar sin perderlo. Solo queda una puerta: un sello que no viva en este mundo.»",
+                "Un sello que no viva en este mundo... No sé qué significa. Etramu murió sin decirlo, y yo no sé leer lo que él no escribió.",
+                "(La tierra tiembla. Las velas del templo se apagan de golpe.) ¿Lo sentiste? Ya empezó. El sello se está rompiendo.",
+                $"Ve con ellos, {c.PlayerName}. Con Lumen y con Artorias. Ya no puedo protegerte de elegir.",
+            ],
+            TurnInLabel: "Continuar"),
     ];
 
     /// <summary>
@@ -218,10 +659,21 @@ public static class StoryScript
     /// <returns>The text.</returns>
     public static string GetIdleText(StoryActor actor, int finishedStep) => actor switch
     {
+        StoryActor.Stranger when finishedStep >= WolfAltars => "Ya elegí mi bando hace mil años. Tú todavía estás a tiempo de elegir el tuyo.",
+        StoryActor.Stranger when finishedStep >= ArmyAwakens => "Karutan tiene paz por ahora. Aprovéchala: no va a durar.",
+        StoryActor.Stranger when finishedStep >= SonOfGaion => "Ya sabes quién es ella. Lo que hagas con eso es cosa tuya.",
+        StoryActor.Stranger when finishedStep >= RunedilSpell => "Rhea te lo contó, ¿verdad? Entonces no perdamos el tiempo que me queda.",
+        StoryActor.Lumen when finishedStep >= WolfAltars => "Lo vi en el fuerte. Tiene los ojos de su padre. Ojalá algún día me deje explicarle.",
+        StoryActor.Lumen when finishedStep >= Confession => "Las plumas ya están a salvo. Ahora anda, y no me mires así: sigo siendo tu tabernera.",
+        StoryActor.Stranger when finishedStep >= Devotees => "Sigue renaciendo. La vidente de Kalima tiene cosas que mostrarte que yo no sabría contar.",
+        StoryActor.Stranger when finishedStep >= SunkenKingdom => "Ya sabes de dónde vengo. No pierdas el tiempo conmigo: el sello no espera.",
+        StoryActor.Lumen when finishedStep >= Ring => "Gracias otra vez por el anillo. Ahora anda, que el mundo no se va a recorrer solo.",
         StoryActor.Stranger when finishedStep >= EndOfFirstPart => "Lumen te habrá dicho cosas sobre mí. Júzgame por lo que has visto, no por lo que te cuenten. Volveremos a hablar cuando el viejo mundo te haya mostrado sus heridas.",
         StoryActor.Stranger when finishedStep >= Dungeon => "Hazte más fuerte. Nos queda poco tiempo, y un camino muy largo.",
         StoryActor.Stranger when finishedStep >= Devias => "El bosque de hielo te espera al norte. Vuelve cuando hayas visto a su reina.",
         StoryActor.Stranger => "No tengo nada que decirte. Todavía.",
+        StoryActor.Sebina when finishedStep >= LastPage => "Un sello que no viva en este mundo... Lo repito cada noche y sigo sin entenderlo.",
+        StoryActor.Sebina when finishedStep >= EtramuDiary => "La última página del diario me quita el sueño. Si encuentras algo más de Etramu, tráemelo.",
         StoryActor.Sebina => "Que la Luz te acompañe.",
         StoryActor.Seer => "Las piedras de este lugar todavía no me muestran nada para ti. Sigue tu camino; cuando estés listo, me hablarán.",
         _ => "Anda, que el mundo no se va a recorrer solo.",

@@ -3,7 +3,7 @@
 //
 // En OpenMU (plugin "Skill quests") algunos NPC ensenan las skills de cada clase con quests. El servidor
 // (SkillQuestViewPlugIn) manda paquetes que el main.exe original ignora (su reparto de paquetes devuelve 1 para los
-// codigos mayores a 0xF9). Usan el codigo 0xFF de la interfaz de PeroniaMU (0x00 es el boton de reset):
+// codigos mayores a 0xF9). Usan el codigo 0xFF de la interfaz de RebuildMu (0x00 es el boton de reset):
 //   - C2 [largo] FF 10 [cantidad] y por NPC [objeto, 2 bytes big endian] [signo]: los signos sobre los NPC cercanos
 //     (1 quest disponible, 2 en curso, 3 lista para entregar). Se repite cada pocos segundos; una lista vacia los
 //     borra. Si no llega nada en MarkTimeout, se borran solos.
@@ -14,7 +14,7 @@
 // Colores: 0 blanco, 1 dorado, 2 verde, 3 gris. Los textos son Latin-1 (como la pagina de codigos del juego).
 // Se contesta con el comando de chat /quest <objeto>, /quest aceptar <objeto> y /quest entregar <objeto>.
 //
-// Los signos: "!" dorado (quest disponible) y "?" dorado (lista para entregar) con el resplandor de peroniaui, y "?"
+// Los signos: "!" dorado (quest disponible) y "?" dorado (lista para entregar) con el resplandor de rebuildui, y "?"
 // gris (en curso), "!" gris (la quest siguiente, sin los requisitos cumplidos). Flotan sobre la cabeza del NPC, separados de el: un click en el signo abre la ventana de la quest
 // (un click en el NPC sigue abriendo su ventana de siempre).
 //
@@ -27,7 +27,7 @@
 //   - Con el mouse sobre un signo o sobre la ventana, el mouse es de esta DLL: el juego no camina ni elige objetos.
 
 #include "../shared.h"
-#include "../ui/peroniaui.h"
+#include "../ui/rebuildui.h"
 
 #include <GL/gl.h>
 #include <math.h>
@@ -41,7 +41,7 @@
 
 namespace
 {
-    using PeroniaUi::Rect;
+    using RebuildUi::Rect;
 
     // --- Direcciones del main.exe 1.04d ---
     constexpr DWORD DispatchCallSite = 0x0065FD79;     // CALL al reparto al recibir cada paquete
@@ -233,10 +233,10 @@ namespace
     {
         switch (color)
         {
-        case 1: return PeroniaUi::Rgb(255, 204, 26);  // dorado
-        case 2: return PeroniaUi::Rgb(120, 230, 120); // verde
-        case 3: return PeroniaUi::Rgb(150, 140, 130); // gris
-        default: return PeroniaUi::Rgb(230, 230, 230); // blanco
+        case 1: return RebuildUi::Rgb(255, 204, 26);  // dorado
+        case 2: return RebuildUi::Rgb(120, 230, 120); // verde
+        case 3: return RebuildUi::Rgb(150, 140, 130); // gris
+        default: return RebuildUi::Rgb(230, 230, 230); // blanco
         }
     }
 
@@ -366,7 +366,7 @@ namespace
         const Rect close = CloseButtonRect();
         const bool hasAction = g_dialogAction != ActionNone;
 
-        PeroniaUi::BeginShapes();
+        RebuildUi::BeginShapes();
         FillRect(dialog, 0.0f, 0.0f, 0.0f, 0.88f);
         OutlineRect(dialog, 0.8f, 0.65f, 0.35f, 0.9f);
         const Rect inner = { dialog.left + 2, dialog.top + 2, dialog.width - 4, dialog.height - 4 };
@@ -375,13 +375,13 @@ namespace
         FillRect(separator, 0.8f, 0.65f, 0.35f, 0.6f);
         if (hasAction)
         {
-            PeroniaUi::Glow(action, PeroniaUi::MouseInside(action) ? 1.0f : 0.6f);
-            PeroniaUi::MetalButton(action, PeroniaUi::StateOf(action, true));
-            PeroniaUi::Shine(action);
+            RebuildUi::Glow(action, RebuildUi::MouseInside(action) ? 1.0f : 0.6f);
+            RebuildUi::MetalButton(action, RebuildUi::StateOf(action, true));
+            RebuildUi::Shine(action);
         }
 
-        PeroniaUi::MetalButton(close, PeroniaUi::StateOf(close, true));
-        PeroniaUi::EndShapes();
+        RebuildUi::MetalButton(close, RebuildUi::StateOf(close, true));
+        RebuildUi::EndShapes();
 
         BYTE* const renderer = *reinterpret_cast<BYTE**>(RenderText + 4);
         if (renderer == nullptr)
@@ -393,7 +393,7 @@ namespace
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
         const DWORD savedText = *reinterpret_cast<DWORD*>(renderer + 0x10);
         const DWORD savedBackground = *reinterpret_cast<DWORD*>(renderer + 0x14);
-        Text(g_dialogTitle.c_str(), dialog.left, dialog.top + 7, dialog.width, SortCenter, PeroniaUi::GoldText, true);
+        Text(g_dialogTitle.c_str(), dialog.left, dialog.top + 7, dialog.width, SortCenter, RebuildUi::GoldText, true);
         float top = dialog.top + TitleHeight;
         for (const Line& line : g_dialogLines)
         {
@@ -413,32 +413,50 @@ namespace
         reinterpret_cast<SetFontType>(SetFontFunction)(RenderText, nullptr, *NormalFont);
         reinterpret_cast<void(__cdecl*)()>(DisableAlphaBlendFunction)();
 
-        const auto state = [](const Rect& rect) { return PeroniaUi::StateOf(rect, true); };
+        const auto state = [](const Rect& rect) { return RebuildUi::StateOf(rect, true); };
         if (hasAction)
         {
             const auto actionState = state(action);
-            PeroniaUi::ButtonText(action, ActionText(),
-                actionState == PeroniaUi::ButtonState::Normal ? PeroniaUi::GoldText : PeroniaUi::GoldTextHover, true,
-                actionState == PeroniaUi::ButtonState::Pressed);
+            RebuildUi::ButtonText(action, ActionText(),
+                actionState == RebuildUi::ButtonState::Normal ? RebuildUi::GoldText : RebuildUi::GoldTextHover, true,
+                actionState == RebuildUi::ButtonState::Pressed);
         }
 
         const auto closeState = state(close);
-        PeroniaUi::ButtonText(close, "Cerrar",
-            closeState == PeroniaUi::ButtonState::Normal ? PeroniaUi::GoldText : PeroniaUi::GoldTextHover, false,
-            closeState == PeroniaUi::ButtonState::Pressed);
+        RebuildUi::ButtonText(close, "Cerrar",
+            closeState == RebuildUi::ButtonState::Normal ? RebuildUi::GoldText : RebuildUi::GoldTextHover, false,
+            closeState == RebuildUi::ButtonState::Pressed);
     }
 
     // --- Seguimiento ---
+    // La lista del grupo (arriba a la derecha, 0x0084BB60: desde y=15 aprox., 27 por miembro) toma el mouse y tapaba
+    // el boton de minimizar: con los espectros en el grupo siempre hay lista. El seguimiento va debajo de ella.
+    constexpr DWORD PartyCountAddress = 0x081F6B6C;
+    constexpr float PartyListTop = 15.0f;
+    constexpr float PartyMemberHeight = 27.0f;
+
+    float TrackerTop()
+    {
+        const int members = *reinterpret_cast<const int*>(PartyCountAddress);
+        if (members <= 0 || members > 10)
+        {
+            return g_trackerTop;
+        }
+
+        const float partyBottom = PartyListTop + members * PartyMemberHeight;
+        return partyBottom > g_trackerTop ? partyBottom : g_trackerTop;
+    }
+
     Rect TrackerRect()
     {
         // Pegado al borde derecho de la pantalla.
-        return { 640.0f - TrackerWidth, g_trackerTop, TrackerWidth, 8 + g_tracker.size() * LineHeight };
+        return { 640.0f - TrackerWidth, TrackerTop(), TrackerWidth, 8 + g_tracker.size() * LineHeight };
     }
 
     Rect TrackerButtonRect()
     {
         const Rect box = TrackerRect();
-        const float width = PeroniaUi::SquareWidth(TrackerButtonSize);
+        const float width = RebuildUi::SquareWidth(TrackerButtonSize);
         return { box.Right() - 4 - width, box.top + 3, width, TrackerButtonSize };
     }
 
@@ -456,12 +474,12 @@ namespace
         if (g_trackerOpen > 0.0f)
         {
             const Rect open = { box.left - TrackerHoverMargin, box.top - 2, box.width + TrackerHoverMargin + 1, box.height + 4 };
-            return PeroniaUi::MouseInside(open);
+            return RebuildUi::MouseInside(open);
         }
 
         const Rect edge = { box.Right() - TrackerEdgeWidth - TrackerHoverMargin * 2, box.top - 2,
             TrackerEdgeWidth + TrackerHoverMargin * 2 + 1, box.height + 4 };
-        return PeroniaUi::MouseInside(edge);
+        return RebuildUi::MouseInside(edge);
     }
 
     void UpdateTracker()
@@ -505,7 +523,7 @@ namespace
         const Rect box = TrackerRect();
         const float open = g_trackerOpen;
         const Rect edge = { box.Right() - TrackerEdgeWidth, box.top, TrackerEdgeWidth, box.height };
-        PeroniaUi::BeginShapes();
+        RebuildUi::BeginShapes();
         if (open > 0.0f)
         {
             // El mismo marco de la ventana de la quest: fondo negro y doble linea dorada.
@@ -523,10 +541,10 @@ namespace
         if (TrackerButtonShown())
         {
             const Rect button = TrackerButtonRect();
-            PeroniaUi::MinimizeButton(button, PeroniaUi::StateOf(button, true));
+            RebuildUi::MinimizeButton(button, RebuildUi::StateOf(button, true));
         }
 
-        PeroniaUi::EndShapes();
+        RebuildUi::EndShapes();
 
         BYTE* const renderer = *reinterpret_cast<BYTE**>(RenderText + 4);
         if (renderer == nullptr || open < 1.0f)
@@ -674,7 +692,7 @@ namespace
         if (gold)
         {
             const Rect glowRect = { cx - 9 * s, top + 2 * s, 18 * s, 20 * s };
-            PeroniaUi::Glow(glowRect, hover ? 1.0f : 0.45f);
+            RebuildUi::Glow(glowRect, hover ? 1.0f : 0.45f);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         }
 
@@ -756,7 +774,7 @@ namespace
             const bool hover = g_hoverMark >= 0 && g_hoverMark < MaximumMarks && g_hits[g_hoverMark].id == entry.id;
             if (!drawing)
             {
-                PeroniaUi::BeginShapes();
+                RebuildUi::BeginShapes();
                 drawing = true;
             }
 
@@ -766,7 +784,7 @@ namespace
 
         if (drawing)
         {
-            PeroniaUi::EndShapes();
+            RebuildUi::EndShapes();
         }
     }
 
@@ -930,14 +948,14 @@ namespace
     // --- Mouse ---
     bool MouseOverDialog()
     {
-        return g_dialogOpen && PeroniaUi::MouseInside(DialogRect());
+        return g_dialogOpen && RebuildUi::MouseInside(DialogRect());
     }
 
     int HitMark()
     {
         for (int i = g_hitCount - 1; i >= 0; i--)
         {
-            if (PeroniaUi::MouseInside(g_hits[i].rect))
+            if (RebuildUi::MouseInside(g_hits[i].rect))
             {
                 return i;
             }
@@ -949,13 +967,13 @@ namespace
     void ClickDialog()
     {
         char text[48];
-        if (g_dialogAction != ActionNone && PeroniaUi::MouseInside(ActionButtonRect()))
+        if (g_dialogAction != ActionNone && RebuildUi::MouseInside(ActionButtonRect()))
         {
             sprintf_s(text, "/quest %s %u", g_dialogAction == ActionAccept ? "aceptar" : "entregar", g_dialogNpc);
             QueueChat(text);
             g_dialogOpen = false;
         }
-        else if (PeroniaUi::MouseInside(CloseButtonRect()))
+        else if (RebuildUi::MouseInside(CloseButtonRect()))
         {
             g_dialogOpen = false;
         }
@@ -967,7 +985,7 @@ namespace
         const bool overDialog = MouseOverDialog();
         const bool windowHasMouse = *reinterpret_cast<const DWORD*>(manager + WindowManagerMouse) != 0;
         g_overTrackerButton = !overDialog && !windowHasMouse && TrackerButtonShown()
-            && PeroniaUi::MouseInside(TrackerButtonRect());
+            && RebuildUi::MouseInside(TrackerButtonRect());
         g_hoverMark = overDialog || windowHasMouse || g_overTrackerButton ? -1 : HitMark();
         g_mouseOver = overDialog || g_overTrackerButton || g_hoverMark >= 0;
         if (!g_mouseOver)
@@ -1097,7 +1115,7 @@ extern "C" __declspec(dllexport) bool StartQuests(const QuestsHost* host)
         return false;
     }
 
-    PeroniaUi::Initialize(host->iniPath, host->log);
+    RebuildUi::Initialize(host->iniPath, host->log);
     g_nextDispatch = reinterpret_cast<DispatchType>(dispatch);
     g_nextBeginBitmap = reinterpret_cast<DrawType>(beginBitmap);
     g_nextDraw = reinterpret_cast<DrawType>(draw);

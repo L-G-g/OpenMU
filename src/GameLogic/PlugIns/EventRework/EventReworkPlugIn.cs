@@ -18,7 +18,7 @@ using MUnique.OpenMU.GameLogic.Views.Inventory;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
-/// The rework of the events of PeroniaMU:
+/// The rework of the events of RebuildMu:
 /// <list type="bullet">
 ///   <item>Devil Square, Blood Castle, Chaos Castle and Kalima have one entrance: the level is chosen by the resets of the character.</item>
 ///   <item>Devil Square is an experience event: its experience rises from 1.5x to 3x during the game, and its monsters drop nothing.</item>

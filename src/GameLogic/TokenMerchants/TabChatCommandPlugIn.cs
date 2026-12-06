@@ -10,7 +10,7 @@ using MUnique.OpenMU.PlugIns;
 
 /// <summary>
 /// The chat command /tab which shows another tab of the opened token merchant, see <see cref="TokenMerchantShop"/>.
-/// The tabs of tokenshop.dll in the PeroniaMU client send it; without them, the players can type it.
+/// The tabs of tokenshop.dll in the RebuildMu client send it; without them, the players can type it.
 /// </summary>
 [Guid("2E8C6A40-9F13-4D75-B6A2-7D1E4C9B3F85")]
 [PlugIn]

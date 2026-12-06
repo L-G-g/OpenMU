@@ -1,4 +1,4 @@
-// peroniaui - Estilo de las ventanas y botones nuevos de PeroniaMU. Ver peroniaui.h.
+// rebuildui - Estilo de las ventanas y botones nuevos de RebuildMu. Ver rebuildui.h.
 //
 // Direcciones del main.exe 1.04d que usa (las mismas que loot.dll):
 //   - Mouse en 640x480: 0x0879340C (x) y 0x08793410 (y).
@@ -7,7 +7,7 @@
 //     0x00420120, RenderText 0x00420150 (x, y, texto, ancho, alto, orden: 3 centro). Fuentes: normal 0x00E8C588,
 //     negrita 0x00E8C58C. Mezcla con alfa del juego: 0x00635FD0 (activar) y 0x00635F50 (desactivar).
 
-#include "peroniaui.h"
+#include "rebuildui.h"
 
 #include <GL/gl.h>
 #include <math.h>
@@ -151,7 +151,7 @@ namespace
 
     // Anillo de luz alrededor de un rect, con las esquinas redondeadas: alfa "a" pegado al rect, que se apaga en dos
     // tramos (rapido y despues lento) hasta 0 a "spread" de distancia. Asi no se ve un rectangulo de luz.
-    void Rim(const PeroniaUi::Rect& rect, float spread, float r, float g, float b, float a)
+    void Rim(const RebuildUi::Rect& rect, float spread, float r, float g, float b, float a)
     {
         constexpr int CornerSegments = 10;
         const float cornerX[4] = { rect.Right(), rect.left, rect.left, rect.Right() };
@@ -243,14 +243,13 @@ namespace
         return ok;
     }
 
-    void LoadStone()
+    // Lee un .OZJ (o un .jpg) del cliente a pixeles RGBA.
+    bool ReadOzj(const char* path, std::vector<BYTE>& pixels, UINT& width, UINT& height)
     {
-        g_stoneTried = true;
         FILE* file = nullptr;
-        if (fopen_s(&file, g_stonePath, "rb") != 0 || file == nullptr)
+        if (fopen_s(&file, path, "rb") != 0 || file == nullptr)
         {
-            if (g_uiLog) g_uiLog("Estilo: no se encontro la textura %s; sin piedra.", g_stonePath);
-            return;
+            return false;
         }
 
         std::vector<BYTE> data;
@@ -273,11 +272,17 @@ namespace
             start++;
         }
 
+        return start + 3 <= data.size() && DecodeJpeg(data.data() + start, data.size() - start, pixels, width, height);
+    }
+
+    void LoadStone()
+    {
+        g_stoneTried = true;
         std::vector<BYTE> pixels;
         UINT width = 0, height = 0;
-        if (start + 3 > data.size() || !DecodeJpeg(data.data() + start, data.size() - start, pixels, width, height))
+        if (!ReadOzj(g_stonePath, pixels, width, height))
         {
-            if (g_uiLog) g_uiLog("Estilo: no se pudo leer la textura %s.", g_stonePath);
+            if (g_uiLog) g_uiLog("Estilo: no se pudo leer la textura %s; sin piedra.", g_stonePath);
             return;
         }
 
@@ -479,7 +484,7 @@ namespace
     }
 
     // Boton con el marco original; false si no hay marco (se dibuja el propio).
-    bool FrameButton(const PeroniaUi::Rect& rect, int state, float shade)
+    bool FrameButton(const RebuildUi::Rect& rect, int state, float shade)
     {
         if (!g_frameTried)
         {
@@ -523,21 +528,26 @@ namespace
     }
 }
 
-namespace PeroniaUi
+namespace RebuildUi
 {
     void Initialize(const char* iniPath, LogFunction log)
     {
         g_uiLog = log;
+        // La seccion se llamaba [PeroniaUi] antes del cambio de nombre a RebuildMu: se sigue leyendo como
+        // respaldo, y [RebuildUi] gana si estan las dos.
         char path[MAX_PATH];
         GetPrivateProfileStringA("PeroniaUi", "StoneTexture", "", path, sizeof(path), iniPath);
+        GetPrivateProfileStringA("RebuildUi", "StoneTexture", path, path, sizeof(path), iniPath);
         if (path[0] != '\0')
         {
             strcpy_s(g_stonePath, path);
         }
 
         GetPrivateProfileStringA("PeroniaUi", "ButtonTexture", g_framePath, path, sizeof(path), iniPath);
+        GetPrivateProfileStringA("RebuildUi", "ButtonTexture", path, path, sizeof(path), iniPath);
         strcpy_s(g_framePath, path); // vacio: sin marco original, se dibuja el propio
         g_frameStates = GetPrivateProfileIntA("PeroniaUi", "ButtonStates", g_frameStates, iniPath);
+        g_frameStates = GetPrivateProfileIntA("RebuildUi", "ButtonStates", g_frameStates, iniPath);
     }
     float MouseX()
     {
@@ -878,5 +888,37 @@ namespace PeroniaUi
         *background = savedBackground;
         reinterpret_cast<SetFontType>(SetFontFunction)(RenderTextObject, nullptr, *NormalFont);
         reinterpret_cast<void(__cdecl*)()>(DisableAlphaBlendFunction)();
+    }
+
+    unsigned int LoadTexture(const char* path, bool gray)
+    {
+        std::vector<BYTE> pixels;
+        UINT width = 0, height = 0;
+        if (!ReadOzj(path, pixels, width, height))
+        {
+            return 0;
+        }
+
+        if (gray)
+        {
+            for (size_t i = 0; i + 3 < pixels.size(); i += 4)
+            {
+                const BYTE luma = static_cast<BYTE>((pixels[i] * 30 + pixels[i + 1] * 59 + pixels[i + 2] * 11) / 100);
+                pixels[i] = pixels[i + 1] = pixels[i + 2] = luma;
+            }
+        }
+
+        GLint previous = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+        GLuint texture = 0;
+        glGenTextures(1, &texture);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
+        return texture;
     }
 }

@@ -35,7 +35,7 @@ public class PortalSettings
     /// <summary>
     /// Gets or sets the name of the server, as shown on the portal.
     /// </summary>
-    public string ServerName { get; set; } = "PeroniaMU";
+    public string ServerName { get; set; } = "RebuildMu";
 
     /// <summary>
     /// Gets or sets the directory in which the keys of the login cookies are kept, so that logins survive a restart.

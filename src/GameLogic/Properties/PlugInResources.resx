@@ -1973,6 +1973,12 @@
   <data name="SpectreConfiguration_WarpDistance_Description" xml:space="preserve">
     <value>The distance to its owner above which a spectre is warped next to the owner instead of walking, e.g. after the owner used a warp.</value>
   </data>
+  <data name="SpectreConfiguration_ReleaseRequiredResets_Name" xml:space="preserve">
+    <value>Resets to release a spectre</value>
+  </data>
+  <data name="SpectreConfiguration_ReleaseRequiredResets_Description" xml:space="preserve">
+    <value>The resets which a spectre needs, so that its owner can release it: it leaves the party and farms on its own at a monster spot of a hunting map, until its owner calls it back. 0 means that spectres can't be released.</value>
+  </data>
   <data name="SpectreConfiguration_UnlimitedMana_Name" xml:space="preserve">
     <value>Unlimited mana</value>
   </data>
@@ -2211,7 +2217,7 @@
     <value>Reset button</value>
   </data>
   <data name="ResetButtonPlugIn_Description" xml:space="preserve">
-    <value>Tells the clients every second whether their character meets the requirements of the next reset (level, zen, reset limit, items), so that the reset button of the PeroniaMU client (resetbutton.dll) is shown only then. Needs the reset feature.</value>
+    <value>Tells the clients every second whether their character meets the requirements of the next reset (level, zen, reset limit, items), so that the reset button of the RebuildMu client (resetbutton.dll) is shown only then. Needs the reset feature.</value>
   </data>
   <data name="DungeonSettings_Number_Name" xml:space="preserve">
     <value>Number</value>

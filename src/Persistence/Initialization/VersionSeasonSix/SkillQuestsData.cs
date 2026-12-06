@@ -14,7 +14,7 @@ using MUnique.OpenMU.Persistence.Initialization.Skills;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
-/// The skill quests of PeroniaMU (see <see cref="SkillQuestFeaturePlugIn"/>): four tiers of quests of the NPCs which
+/// The skill quests of RebuildMu (see <see cref="SkillQuestFeaturePlugIn"/>): four tiers of quests of the NPCs which
 /// teach the skills of each class.
 /// </summary>
 /// <remarks>

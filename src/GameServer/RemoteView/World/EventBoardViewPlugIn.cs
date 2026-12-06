@@ -12,22 +12,22 @@ using MUnique.OpenMU.Network;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
-/// The implementation of the <see cref="IEventBoardViewPlugIn"/> for eventboard.dll in the PeroniaMU season 6 client.
+/// The implementation of the <see cref="IEventBoardViewPlugIn"/> for eventboard.dll in the RebuildMu season 6 client.
 /// </summary>
 /// <remarks>
 /// The packet isn't part of the original protocol, and the original client ignores it. It uses the code 0xFF of the
-/// PeroniaMU interface:
+/// RebuildMu interface:
 /// <c>C2 [length, 2 bytes big endian] FF 50 [count] then per event: [open: 0 or 1] [seconds, 4 bytes big endian] [name]</c>.
 /// The name is Latin-1 and ends with a zero. The seconds are until the entrance opens, or, when it's open, until it closes.
 /// The client asks for it with the chat command <c>/eventos</c> when the key H opens the board.
 /// </remarks>
 [PlugIn]
-[Display(Name = "Event board view (eventboard.dll)", Description = "Sends the board of the next events to eventboard.dll of the PeroniaMU client (packet C2 FF 50).")]
+[Display(Name = "Event board view (eventboard.dll)", Description = "Sends the board of the next events to eventboard.dll of the RebuildMu client (packet C2 FF 50).")]
 [Guid("C4A7E2B9-1D6F-4E83-9B5A-3F8D2C7E6B14")]
 public class EventBoardViewPlugIn : IEventBoardViewPlugIn
 {
     /// <summary>
-    /// The code of the packets of the PeroniaMU interface.
+    /// The code of the packets of the RebuildMu interface.
     /// </summary>
     internal const byte Code = 0xFF;
 

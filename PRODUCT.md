@@ -8,16 +8,16 @@ web
 
 ## Stack
 
-Delegated (plan approved by Gabi on 2026-11-07): React + Vite + TypeScript + Tailwind in `web/portal`, served by a C# ASP.NET Core host (`src/Web/Portal`) inside the OpenMU all-in-one process, built in the Docker image. Public behind Caddy (HTTPS) at `peroniamu.duckdns.org`.
+Delegated (plan approved by Gabi on 2026-11-07): React + Vite + TypeScript + Tailwind in `web/portal`, served by a C# ASP.NET Core host (`src/Web/Portal`) inside the OpenMU all-in-one process, built in the Docker image. Public behind Caddy (HTTPS) at `rebuildmu.duckdns.org`.
 
 ## Users
 
-- Gabi's friends, mostly in Argentina, Spanish speakers (rioplatense "vos"). They play PeroniaMU, a private Mu Online Season 6 server, on Windows PCs, and will open the web from their phone or PC, often while the game is open or between sessions.
+- Gabi's friends, mostly in Argentina, Spanish speakers (rioplatense "vos"). They play RebuildMu, a private Mu Online Season 6 server, on Windows PCs, and will open the web from their phone or PC, often while the game is open or between sessions.
 - Gabi, the owner and only admin. He hands out invite codes and WC from the admin panel (which stays private, not part of this web).
 
 ## Product Purpose
 
-PeroniaMU's public web. Phase 1: a friend gets an invite code, creates a game account, logs in, sees their characters (level, resets, class, map), changes the password, checks rankings and who is online, and downloads the client. Later phases add a player-to-player item market paid in WC (WCoin C), similar in function to warframe.market: sell and buy orders, browse all listings, filter and rank, trades settle automatically (item moves to the buyer's market depot, WC to the seller).
+RebuildMu's public web. Phase 1: a friend gets an invite code, creates a game account, logs in, sees their characters (level, resets, class, map), changes the password, checks rankings and who is online, and downloads the client. Later phases add a player-to-player item market paid in WC (WCoin C), similar in function to warframe.market: sell and buy orders, browse all listings, filter and rank, trades settle automatically (item moves to the buyer's market depot, WC to the seller).
 
 ## Positioning
 
@@ -25,7 +25,7 @@ A small private server among friends, not a commercial MU server. It runs on Gab
 
 ## Operating Context
 
-- Game: OpenMU fork (L-G-g/OpenMU), Season 6 rules with Peronia changes: reset system (level 300 to 400 ramp), custom map ladder, dungeons, spectres, flying Dinorant, 3D camera and custom client DLLs.
+- Game: OpenMU fork (L-G-g/OpenMU), Season 6 rules with RebuildMu changes: reset system (level 300 to 400 ramp), custom map ladder, dungeons, spectres, flying Dinorant, 3D camera and custom client DLLs.
 - Classes: Dark Wizard, Dark Knight, Fairy Elf, Magic Gladiator, Dark Lord, Summoner, Rage Fighter (and their evolutions), all creatable from start.
 - Accounts are created through OpenMU's own account API; passwords hashed like the game.
 - Registration requires an invite code (friends only).
@@ -39,7 +39,7 @@ A small private server among friends, not a commercial MU server. It runs on Gab
 
 ## Brand Commitments
 
-- Name: PeroniaMU (server name in game and in the client).
+- Name: RebuildMu (server name in game and in the client).
 - Gabi's explicit visual brief (2026-11-07): "algo moderno con tonos oscuros". Do NOT follow the screen structure or look of open-mu-cms.
 - Spanish (Argentina) copy, informal "vos".
 

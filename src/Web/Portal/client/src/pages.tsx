@@ -486,7 +486,7 @@ export function InfoPage() {
           </ul>
         </article>
         <article>
-          <h2>Lo propio de PeroniaMU</h2>
+          <h2>Lo propio de RebuildMu</h2>
           <ul className="plain">
             <li>Las 7 clases se pueden crear desde el principio, también MG, DL, Summoner y Rage Fighter.</li>
             <li>Dungeon en Devias con la Ice Queen al final, y el loot se reparte con need, greed o pass.</li>

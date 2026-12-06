@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.GameLogic.PlayerActions.MuHelper;
 
+using MUnique.OpenMU.GameLogic.Spectres;
 using MUnique.OpenMU.GameLogic.Views.MuHelper;
 
 /// <summary>
@@ -20,6 +21,17 @@ public class UpdateMuHelperConfigurationAction
     {
         if (player.SelectedCharacter is not { } character)
         {
+            return;
+        }
+
+        if (SpectreHelperConfiguration.IsSpectreRequest(data.Span, out var spectreKind))
+        {
+            // espectros.dll opened the MU Helper window for a spectre: the configuration is the one of the spectre.
+            if (player.GameContext.FeaturePlugIns.GetPlugIn<SpectreFeaturePlugIn>() is { } spectres)
+            {
+                await spectres.SetHelperAsync(player, spectreKind, data.ToArray()).ConfigureAwait(false);
+            }
+
             return;
         }
 

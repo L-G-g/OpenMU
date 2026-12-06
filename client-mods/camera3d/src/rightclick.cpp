@@ -358,9 +358,8 @@ namespace
         // 1) Item del inventario
         if (GetHoveredItem(inventoryGrid, type, from))
         {
-            bool unused = false;
             const DWORD hoveredItem = Read<DWORD>(inventoryGrid + GridHoveredItem);
-            if (g_filter != nullptr && targetGrid == 0 && EquipSlotFor(type, unused) >= 0
+            if (g_filter != nullptr && targetGrid == 0
                 && g_filter(12 + Read<BYTE>(hoveredItem + ItemCellY) * 8 + Read<BYTE>(hoveredItem + ItemCellX)))
             {
                 return ActionConsumed;

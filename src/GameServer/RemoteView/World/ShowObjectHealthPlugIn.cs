@@ -18,7 +18,7 @@ using MUnique.OpenMU.PlugIns;
 /// </summary>
 /// <remarks>
 /// The original season 6 client has no health bars for monsters and ignores this packet.
-/// The client mod camera3d.dll of the PeroniaMU client draws a health bar above the object.
+/// The client mod camera3d.dll of the RebuildMu client draws a health bar above the object.
 /// </remarks>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.ShowObjectHealthPlugIn_Name), Description = nameof(PlugInResources.ShowObjectHealthPlugIn_Description), ResourceType = typeof(PlugInResources))]

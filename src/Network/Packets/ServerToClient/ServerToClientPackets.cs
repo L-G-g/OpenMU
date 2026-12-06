@@ -6686,7 +6686,7 @@ public readonly struct ObjectHitExtended
 
 
 /// <summary>
-/// Is sent by the server when: The health of an observed non-player object (e.g. a monster) changed by a hit, or a damaged object came into view. This packet is not part of the original protocol; it's understood by the client mod camera3d.dll of the PeroniaMU season 6 client. The original client ignores it.
+/// Is sent by the server when: The health of an observed non-player object (e.g. a monster) changed by a hit, or a damaged object came into view. This packet is not part of the original protocol; it's understood by the client mod camera3d.dll of the RebuildMu season 6 client. The original client ignores it.
 /// Causes reaction on client side: A health bar with the remaining health is shown above the object.
 /// </summary>
 public readonly struct ObjectHealthStatus
@@ -6774,7 +6774,7 @@ public readonly struct ObjectHealthStatus
 
 
 /// <summary>
-/// Is sent by the server when: The character information was sent to the client, e.g. when entering the game or after a reset. This packet is not part of the original protocol; it's understood by the client mod resets.dll of the PeroniaMU season 6 client. The original client ignores it.
+/// Is sent by the server when: The character information was sent to the client, e.g. when entering the game or after a reset. This packet is not part of the original protocol; it's understood by the client mod resets.dll of the RebuildMu season 6 client. The original client ignores it.
 /// Causes reaction on client side: The reset count is shown next to the level in the character information window.
 /// </summary>
 public readonly struct CharacterResetCount
@@ -6853,7 +6853,7 @@ public readonly struct CharacterResetCount
 
 
 /// <summary>
-/// Is sent by the server when: The character has more level up points than the original season 6 client can know (65535), and the points were sent to the client or changed by adding stat points. This packet is not part of the original protocol; it's understood by the client mod points.dll of the PeroniaMU season 6 client. The original client ignores it.
+/// Is sent by the server when: The character has more level up points than the original season 6 client can know (65535), and the points were sent to the client or changed by adding stat points. This packet is not part of the original protocol; it's understood by the client mod points.dll of the RebuildMu season 6 client. The original client ignores it.
 /// Causes reaction on client side: The client keeps up to 65535 points itself and shows the real amount in the character information window.
 /// </summary>
 public readonly struct CharacterLevelUpPoints

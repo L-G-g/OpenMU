@@ -13,13 +13,13 @@ using MUnique.OpenMU.PlugIns;
 /// The chat command of the story mode (see <see cref="StoryModeFeaturePlugIn"/>), which cinematicas.dll sends:
 /// <c>/historia &lt;button id&gt; &lt;npc id&gt;</c> presses a button of the scene of the NPC, and
 /// <c>/historia hablar &lt;npc id&gt;</c> starts the scene of an NPC. Game masters can also use
-/// <c>/historia paso &lt;number&gt;</c> (sets the last finished step, 0 starts again), <c>/historia dungeon</c>
+/// <c>/historia paso &lt;number&gt;</c> (sets the last finished step, 0 starts again), <c>/historia objetivo</c> (completes the objective of the next mission), <c>/historia dungeon</c>
 /// (counts the dungeon of Devias as finished), <c>/historia resets &lt;number&gt;</c> (sets the resets of the character,
 /// for tests) and <c>/historia info</c>.
 /// </summary>
 [Guid("2F8C5A17-6D3E-4B91-A7C4-5E9B1D3F8A62")]
 [PlugIn]
-[Display(Name = "Chat command: /historia", Description = "The chat command of the story mode, which cinematicas.dll sends: /historia <button id> <npc id>, /historia hablar <npc id>, /historia linea <number> and /historia salir (in a memory). Game masters: /historia paso <number>, /historia dungeon, /historia resets <number>, /historia orden (the questline). Everyone: /historia info.")]
+[Display(Name = "Chat command: /historia", Description = "The chat command of the story mode, which cinematicas.dll sends: /historia <button id> <npc id>, /historia hablar <npc id>, /historia linea <number> and /historia salir (in a memory). Game masters: /historia paso <number>, /historia dungeon, /historia resets <number>, /historia orden (the questline), /historia objetivo (completes the objective of the next mission, to test its turn-in), /historia anim <actor> <hex> (in a memory: an actor plays an animation). Everyone: /historia info.")]
 [ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class StoryChatCommandPlugIn : IChatCommandPlugIn
 {
@@ -75,6 +75,13 @@ public sealed class StoryChatCommandPlugIn : IChatCommandPlugIn
                 await player.ShowBlueMessageAsync($"Resets: {Math.Max(resets, 0)}.").ConfigureAwait(false);
                 await ShowInfoAsync(player, story).ConfigureAwait(false);
                 return;
+            case "objetivo" when isGameMaster:
+                if (!await story.CompleteObjectiveAsync(player).ConfigureAwait(false))
+                {
+                    await player.ShowBlueMessageAsync("Historia: tu proximo paso no es una mision con objetivo.").ConfigureAwait(false);
+                }
+
+                return;
             case "info":
                 await ShowInfoAsync(player, story).ConfigureAwait(false);
                 return;
@@ -83,6 +90,12 @@ public sealed class StoryChatCommandPlugIn : IChatCommandPlugIn
                 return;
             case "linea" when arguments.Count == 2 && int.TryParse(arguments[1], out var line) && player.CurrentMiniGame is StorySceneContext stage:
                 await stage.OnLineShownAsync(player, line).ConfigureAwait(false);
+                return;
+            case "anim" when isGameMaster && arguments.Count == 3 && player.CurrentMiniGame is StorySceneContext animStage
+                             && int.TryParse(arguments[1], out var animActor)
+                             && byte.TryParse(arguments[2], System.Globalization.NumberStyles.HexNumber, null, out var animation):
+                // To try the animations of the actors: /historia anim <actor> <animation in hex>.
+                await animStage.PlayCueAsync(new StoryMemoryCue(0, animActor, StoryMemoryCueKind.Animate, Animation: animation, Holds: true)).ConfigureAwait(false);
                 return;
             case "salir" when player.CurrentMiniGame is StorySceneContext leftStage:
                 await leftStage.LeaveAsync(player).ConfigureAwait(false);

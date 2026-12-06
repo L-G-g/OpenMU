@@ -120,7 +120,7 @@ el cambio de mapa (`0x006408F0`), el menú de Esc (`0x007D3320`) y el botón del
 
 ## Skills de arma sin el arma
 
-En PeroniaMU las armas no dan skills: las skills de arma (Defense, Falling Slash, Lunge, Uppercut, Cyclone,
+En RebuildMu las armas no dan skills: las skills de arma (Defense, Falling Slash, Lunge, Uppercut, Cyclone,
 Slash, Triple Shot, Power Slash, Force Wave, Killing Blow, Beast Uppercut, Phoenix Shot) se aprenden con las
 quests de skills. El cliente original solo las deja usar si el arma equipada las trae; con `camera3d.dll` se
 usan con cualquier arma o sin arma, siempre que estén en la lista de skills que manda el servidor.
@@ -495,7 +495,7 @@ Completar una dungeon da tokens (Gelid Token en Devias, Arid Token en Tarkan, An
 versión normal y dos en la Extrema), y el mercader de cada dungeon (Zienna en Devias y los mercaderes junto a los
 guardias de las dungeons de Tarkan y Kanturu) vende por esos tokens el mejor set, escudo y armas de su dungeon
 para cada clase. La tienda del juego solo conoce una lista de items con precio en zen, así que el servidor muestra
-la lista de una clase por vez (al abrir, la del personaje) y `tokenshop.dll` agrega, con el estilo de PeroniaMU:
+la lista de una clase por vez (al abrir, la del personaje) y `tokenshop.dll` agrega, con el estilo de RebuildMu:
 
 - Siete solapas a la izquierda de la ventana del mercader, una por clase, con su icono: Espada (DK), Báculo (DW),
   Arco (ELF), Libro (SUM), Espada y báculo cruzados (MG), Cetro (DL) y Puño (RF). La solapa abierta queda
@@ -524,11 +524,11 @@ y por item `[casillero] [ancho] [alto] [precio, 2 bytes]`. Las solapas se muestr
 dentro de la DLL (`src/tokenshop/icons.h`, generado con `icons.py`) que se dibujan en dorado con `MaskIcon` del
 estilo; no hace falta ningún archivo aparte.
 
-## Botón de reset (resetbutton.dll) y estilo de PeroniaMU (src/ui)
+## Botón de reset (resetbutton.dll) y estilo de RebuildMu (src/ui)
 
 Cuando el personaje puede resetear (nivel, zen, límite de resets e items: lo mismo que pide `/reset`), aparece
 un botón **Reset** abajo en el centro de la pantalla, arriba de la barra de habilidades. Tiene el estilo nuevo
-de PeroniaMU: marco de metal oscuro con bisel (como los botones de la entrada a Devil Square), letras doradas con
+de RebuildMu: marco de metal oscuro con bisel (como los botones de la entrada a Devil Square), letras doradas con
 borde oscuro y un resplandor dorado detrás que late, con rayos que giran despacio y un reflejo que cruza el botón.
 El click manda el chat `/reset`. A la derecha del botón hay un botoncito de minimizar (una raya dorada): lo achica
 a un cuadradito con una **R**, arriba de la barra de habilidades en el borde derecho de la pantalla; un click en la
@@ -558,11 +558,11 @@ ButtonStates=3
 
 El servidor (plugins "Reset button", que revisa cada segundo, y "Show Reset Button (resetbutton.dll)") manda
 `C1 05 FF 00 [0 o 1]` cuando cambia y, mientras se puede resetear, cada 3 segundos. El código `0xFF` queda para
-las ventanas y botones de PeroniaMU (subcódigo `0x00`: el botón de reset). El `main.exe` original lo ignora. Con
+las ventanas y botones de RebuildMu (subcódigo `0x00`: el botón de reset). El `main.exe` original lo ignora. Con
 `C3 F3 03` (entrar al juego, otro personaje, después de un reset) el botón se esconde hasta el próximo aviso, y
 después de un click se esconde 4 segundos esperando la respuesta.
 
-El estilo está en `src/ui/peroniaui.h` / `peroniaui.cpp`, que se compila dentro de cada DLL que lo usa:
+El estilo está en `src/ui/rebuildui.h` / `rebuildui.cpp`, que se compila dentro de cada DLL que lo usa:
 `MetalButton` (el marco original de los botones de Devil Square, `newui_btn_empty_big.OZT`: un TGA con 4 bytes de cabecera, dibujado en tres partes para que las puntas no se deformen; sin ese archivo, un marco dibujado con la cara de piedra de la interfaz original: lee el `.OZJ` del cliente, que es un JPEG con una cabecera adelante, lo decodifica con WIC y lo repite a su tamaño real; sin el archivo queda metal liso), `Glow` (resplandor), `Shine` (reflejo) y `ButtonText` (texto dorado con la fuente del
 juego). La idea es pasar después a este estilo las ventanas y botones de las otras DLL (`loot.dll`,
 `espectros.dll`, etc.). Las llamadas que encadena son las mismas que `espectros.dll`: reparto de paquetes
@@ -671,20 +671,61 @@ como estaba. Así el mensaje dice el nombre correcto.
 
 Con el plugin "Spectres" de OpenMU cada personaje puede invocar espectros de guerrero, mago y elfa (bots
 que lo siguen, lo buffean y cazan con él). Sin esta DLL se manejan con el comando `/espectro`. Con
-`espectros.dll` Shift+S abre una ventana a la izquierda de la pantalla con una pestaña por espectro:
+`espectros.dll` Shift+S abre una ventana a la izquierda de la pantalla con una pestaña por espectro (con el icono de su clase, el
+mismo de las solapas de `tokenshop.dll`, y el nombre de la clase con el mouse encima):
 invocar o retirar, resetear, los 12 items equipados (dibujados en 3D; un click lo quita y lo devuelve al
 inventario), las estadísticas y los porcentajes con los que reparte sus puntos (+ y -, y Aplicar cuando
 suman 100). Con la ventana abierta, un click derecho sobre un item equipable del inventario se lo equipa
 al espectro de la pestaña elegida. Los espectros se ven transparentes. `camera3d.dll` la carga si está en
-la misma carpeta, después de `loot.dll` (`src/loadespectros.cpp`):
+la misma carpeta, después de `loot.dll` (`src/loadespectros.cpp`).
+
+Desde la versión 4 la ventana son dos ventanas con el marco del juego. A la izquierda, los datos del
+espectro (pestañas, invocar o retirar, reset, estadísticas, porcentajes y el botón Helper). El botón Helper
+abre la ventana del MU Helper del juego (la de la Z) con la configuración del espectro: mientras trabaja, el
+personaje tiene la clase y las skills del espectro, al guardar va al espectro (`C2 AE` con la marca de inicio
+`0x10 + espectro`) y al cerrarla vuelve la configuración propia. A la derecha, su inventario
+con el mismo diseño que el del personaje (siluetas del equipo, bolsa de 8x8 y zen):
+
+- Los items se arrastran como en el inventario del personaje: un item equipado o de la bolsa se agarra
+  (apretando y soltando en otro lado, o con un click y otro click donde va) y se suelta en un casillero del
+  inventario propio, en otro lugar de la bolsa o en un casillero de equipo libre. Click derecho o Esc lo
+  devuelve. Un item agarrado del inventario propio se suelta sobre las ventanas del espectro: en un
+  casillero de equipo se lo equipa, en la bolsa va a ese lugar y en el resto de la ventana se lo da.
+- Click derecho en un item de la bolsa: el espectro se lo equipa (lo que tenía va a la bolsa).
+- Click en el zen: pasa al personaje.
+- Click derecho en un item del inventario propio: se lo da al espectro (lo equipa si puede; si no, a la bolsa).
+- Con la ventana del MU Helper abierta para un espectro, los atributos del personaje que piden las skills
+  (nivel, fuerza, agilidad, vitalidad, energía y comando, `+0x0E` a `+0x20`) valen 30000: el espectro tiene
+  sus skills por evolución y la ventana no las muestra en rojo ni las descarta.
+  Tampoco oscuras: el juego las apaga por el arma, el caballo o la party del personaje (Force Wave, Earthshake,
+  Summon...), y eso lo decide el servidor con el equipo del espectro. Force Wave, que no tiene icono en
+  `newui_skill2`, se dibuja con el de Force (también en la lista propia).
+- Pasando el mouse por un item se ve la descripción del juego (`0x007E3CE0`).
+
+En zona segura el espectro queda guardado (no está en el mapa) pero se puede manejar igual.
+
+**Liberación** (`src/espectros/liberacion.inl`): un espectro con 300 resets (opción "Resets to release a spectre"
+del plugin) se puede liberar. El botón Liberar abre, en el lugar del inventario, la lista de mapas a los que puede ir
+y el mapa elegido (la imagen del TAB, `Data\World<mapa + 1>\mini_map.OZT`, leída por la DLL) con sus spots: un punto
+dorado por spot y violeta los hotspots; con el mouse encima se ve el monstruo. Se elige un spot y Enviar lo manda
+(`/espectro liberar <clase> <mapa> <x> <y>`): deja la party y caza ahí solo con su helper; lo que mata le da la
+experiencia a él y lo que tira va a su bolsa. Liberado, el botón dice Mover (otro spot) y el de invocar dice Traer
+(vuelve con el personaje). Liberado no se le puede cambiar el equipo ni la bolsa (primero se lo trae); el helper sí.
+Si la imagen de un mapa se viera al revés: `ReleaseMapFlip=1`.
 
 ```
 [Espectros]
 Enabled=1               ; 0: no se carga espectros.dll
 Alpha=0.5               ; opacidad de los espectros (1: como un jugador)
-Left=10                 ; esquina de la ventana, en coordenadas de 640x480
-Top=40
+InfoLeft=70             ; ventana de datos o helper, en coordenadas de 640x480
+InventoryLeft=260       ; inventario del espectro (el propio del personaje empieza en 450)
+WindowTop=0
+ReleaseMapFlip=0        ; 1: da vuelta la imagen del mapa de la liberación
 ```
+
+El byte después de las victorias, en cada entrada de `FD 00`, dice si el espectro tiene los resets para liberarlo
+(bit 0) y si está liberado (bit 1). Para probar, un GM puede darle resets a un espectro invocado con
+`/espectro resets <clase> <resets>`.
 
 El servidor (vista "Show Spectres View (espectros.dll)", `ShowSpectresViewPlugIn`) manda paquetes que el
 `main.exe` original ignora:
@@ -692,9 +733,19 @@ El servidor (vista "Show Spectres View (espectros.dll)", `ShowSpectresViewPlugIn
 - `C1 05 FD 01 [objeto, 2 bytes big endian]`: el objeto es un espectro (se repite cada 2 segundos).
 - `C2 [largo] FD 00` y una entrada por espectro: invocado, nombre, nivel, resets, puntos, estadísticas,
   porcentajes y los 12 items (tipo, los 12 bytes del item y su descripción).
+- `C2 [largo] FD 06 [clase][zen int32][cantidad]` y por item `[casilla][12 bytes]`: la bolsa.
+- `C2 [largo] FD 07 [clase][clase del cliente][257 bytes de configuración del MU Helper][cantidad]` y por skill `[id u16]`: el helper.
+- `C2 [largo] FD 08 [clase][liberado][mapa][x][y][nombre del mapa, 20][con mapas][cantidad]` y por mapa `[número][nombre, 20]`:
+  dónde está un espectro liberado y los mapas a los que se puede liberar (respuesta a `/espectro mapas <clase>`).
+- `C2 [largo] FD 09 [mapa][cantidad]` y por spot `[x][y][hotspot][monstruo, 20]`: los spots de un mapa
+  (respuesta a `/espectro spots <mapa>`).
 
-La ventana contesta con `/espectro <g|m|e>`, `/espectro reset`, `/espectro equipar <clase> <lugar del
-inventario>`, `/espectro quitar <clase> <casillero>`, `/espectro puntos ...` y `/espectro panel` (al abrirla).
+La ventana contesta con `/espectro <g|m|e>`, `/espectro reset`, `/espectro quitar <clase> <casillero>`,
+`/espectro puntos ...`, `/espectro dar <clase> <lugar del inventario>`, `/espectro sacar <clase> <casilla>|todo`,
+`/espectro usar <clase> <casilla>`, `/espectro zen <clase>`, `/espectro equipar <clase> <lugar del inventario>`,
+`/espectro mover <clase> <desde> <hasta>` (dentro del inventario del espectro), con el lugar donde se soltó como
+último número opcional en `sacar`, `quitar` y `guardar <clase> <lugar del inventario> [casilla]`, y
+`/espectro panel` (al abrirla).
 
 `src/espectros/espectros.cpp`:
 
@@ -704,6 +755,11 @@ inventario>`, `/espectro quitar <clase> <casillero>`, `/espectro puntos ...` y `
 | `0x00860910` | "Mouse sobre la interfaz" | Salto a la DLL: 1 con el mouse sobre la ventana; si no, salta a lo que había (`loot.dll`) o hace lo mismo que la original |
 | `0x00E8C578` | Ventana principal del juego | Shift+S (estados de la tabla de teclas que `camera3d.dll` le pasa en cada paso, después de `0x00791020`) abre o cierra la ventana y Esc la cierra, solo si `GetFocus()` es la ventana principal (no escribiendo en el chat). La tecla se borra de la tabla mientras siga apretada: S sola con el inventario abierto abre la tienda personal |
 | `0x005CF310` | Dibujo 3D de un item (`x, y, ancho, alto, tipo, nivel, exc, ancient, agarrado`), el del item agarrado | Dibuja los items equipados, con la preparación de `0x004D5C60` (vista `0x006363D0`, perspectiva `0x006358A0`, giro de la cámara `0x00635830`) |
+| `0x00E8CB7C`, `0x0095D680`, `0x00960A90`, `0x00960320` | Objeto del MU Helper, opciones por defecto, cargar y escribir la configuración (256 bytes) | Guardar la propia, poner la del espectro y volver a la propia |
+| `0x00D45C20` (entradas 0-3), `0x0085EB00` | Tabla virtual de la ventana del MU Helper (dibujo, paso, mouse, teclado) y mostrar ventana | Mientras trabaja: clase (`CHARACTER +0x13`, atributos `+0x0B`) y skills (atributos `+0x76`, `+0x78`) del espectro |
+| `0x00814A6D` (`MOV [EBP-0x8],0` de `0x00813C70`) | Antes del switch que elige la textura del icono de una skill (`[EBP-0x31]` apagada) | Con un espectro: sin apagar. Force Wave con el icono de Force |
+| `0x007FA86F` | `CALL 0x0095DA50` (guardar y mandar `C2 AE`) de la ventana | Con un espectro: el mismo paquete con la marca `0x10 + espectro` |
+| `0x00814EF0` (PUSH en `0x00813A84` y `0x008122B0`), `0x007F4A10` (PUSH en `0x007F7BD9`) | Dibujos diferidos de la lista de skills y de la ventana del MU Helper (descripción de las skills) | Con un espectro: con sus skills |
 | OBJECT `+0x98` | Alfa del objeto (CHARACTER `+0x308`) | Al empezar cada cuadro (`camera3d.dll`) se baja al de `Alpha` para los espectros; después de la interfaz vuelve al que tenía |
 
 `camera3d.dll` le avisa al empezar cada cuadro, le pasa el teclado en cada paso de lógica y le pregunta antes de equipar un item con click derecho
@@ -725,6 +781,8 @@ Enabled=1               ; 0: no se carga cinematicas.dll
 Frontal=1               ; escenas de la historia: la cámara se pone de frente al NPC, sin importar desde dónde se habló
 FrontAngle=0            ; grados que se suman al giro del NPC para esa cámara (por si un modelo mira torcido)
 Music=1                 ; 0: los recuerdos de la historia no cambian la música
+PetrifyTexture=Data\Skill\stone01.OZJ ; textura de la piedra de los actores petrificados
+PetrifyGray=1           ; 1: esa textura se pasa a gris
 ```
 
 El servidor (la misma vista `ShowSpectresViewPlugIn`) marca a los rivales con `C1 06 FD 05 [objeto]` cada
@@ -747,10 +805,31 @@ de la entrada de Atlans y pasa en la sala del trono del castillo de Devias.
   que mira la cámara y `altura` la del piso ahí (short, como el giro, la inclinación y la distancia). Giro 0 mira
   hacia +Y y 90 hacia +X (la cámara normal del juego tiene -45); inclinación 0 mira hacia abajo y 90 al horizonte (la
   normal, 48,5).
-- Al mostrar una línea con aviso se manda `/historia linea [número]` (el servidor hace entrar a un actor). El botón
+- Después de las líneas puede venir `[cantidad]` y, por cada una, `[línea] [se repite 0/1] [sonido]`: al mostrar esa
+  línea ese .wav reemplaza al que suena (el segundo recuerdo, la boda, cambia la música cuatro veces:
+  `Data\Sound\BodaSusurros.wav`, `BodaCeremonia.wav`, `BodaPresencia.wav` una sola vez y `BodaLlanto.wav`). Los
+  clientes viejos no leen esa parte.
+- Al mostrar una línea con aviso se manda `/historia linea [número]` (el servidor hace entrar a un actor, o un actor
+  se arrodilla, se levanta, se da vuelta o camina y sale). El botón
   final y Esc mandan `/historia salir`, y la pantalla queda en negro hasta que el jugador vuelve a su mapa.
+- `C1 06 FF 33 [id alto] [id bajo]`: el actor con ese id se va corriendo. Aunque el escenario sea zona segura, mientras
+  dura el recuerdo el cliente le pone en cada cuadro la zona segura (`+0x0E`) en 0 y el contador de correr (`+0x25`)
+  en 40, con lo que `0x0054F710` elige correr; los demás actores caminan. La lista se vacía con cada recuerdo nuevo y
+  al terminar la escena.
+- `C1 08 FF 34 [id alto] [id bajo] [décimas alto] [décimas bajo]`: ese actor se vuelve piedra en ese tiempo (el
+  tercer recuerdo, el primer sello, petrifica a Mephis). `src/cinematicas/petrify.cpp` engancha `BMD::RenderBody`
+  (`0x005494C0`, trampolín con sus 6 primeros bytes) y reescribe `BindTexture` (`0x00635CF0`, mismo comportamiento):
+  las piezas cuyo origen (`BMD +0x6C`) está a menos de 80 unidades del actor se dibujan sin los pasos de brillo y cromo,
+  con la luz del modelo (`BMD +0x48`) en gris y la textura de `PetrifyTexture`; mientras se convierte, la piedra se
+  dibuja encima con alfa creciente. El cuadro de la animación (`OBJECT +0x8C`) queda fijo. Se borra al terminar la
+  escena o al cambiar de mapa.
+- `C1 0B BF 02` (resultado de la skill 211 de Illusion Temple, las cadenas): el juego solo las dibuja dentro del templo,
+  así que fuera de él `petrify.cpp` dibuja una cadena de eslabones grises con brillo violeta del lanzador al objetivo
+  mientras el servidor la repita (cada 2,5 s). `C1 08 FF 35 [id alto] [id bajo] [x] [y]` hace lo mismo desde el punto
+  del piso `x * 100`, `y * 100` (en el primer sello, una cadena desde cada fosa hasta Mephis). Las cadenas de un actor
+  se van cuando se vuelve piedra.
 - El sonido de fondo es un archivo del cliente (un .wav PCM; el primer recuerdo usa `Data\Sound\RecuerdoSacrificio.wav`,
-  que no es del cliente original: va con el cliente de PeroniaMU y sin él la escena queda sin música) y suena con `PlaySound` en vez de la música del mapa: mientras dura, la tabla de mp3 del juego
+  que no es del cliente original: va con el cliente de RebuildMu y sin él la escena queda sin música) y suena con `PlaySound` en vez de la música del mapa: mientras dura, la tabla de mp3 del juego
   (`0x00E609F0`) apunta a un nombre que no existe y ese nombre queda como el que suena (`0x00E8C2A8`), así el juego no
   vuelve a poner la música del mapa; al terminar se repone la tabla y el juego la pone solo. `Music=0` en
   `[Cinematicas]` lo apaga. Suena aunque la música del juego esté apagada.
@@ -773,7 +852,8 @@ carpeta (`src/loadquests.cpp`):
 ```
 [Quests]
 Enabled=1       ; 0: sin signos ni ventana
-TrackerTop=70    ; altura del seguimiento (640x480); va pegado al borde derecho de la pantalla
+TrackerTop=70    ; altura del seguimiento (640x480); va pegado al borde derecho de la pantalla. Con grupo
+                 ;    va debajo de su lista (15 + 27 por miembro, 0x081F6B6C), que si no tapa el boton de minimizar
 TrackerCollapsed=1 ; 1: boton de minimizar (al abrir el juego aparece desplegado; minimizado queda solo el borde
                    ;    dorado, y con el mouse encima se despliega y queda abierto hasta tocar minimizar). 0: siempre desplegado
 MarkSize=1      ; tamaño de los signos (0.5 a 3)
@@ -781,10 +861,10 @@ HeadMargin=70   ; altura del signo sobre la cabeza del NPC (unidades del mundo)
 ```
 
 El servidor manda `C2 FF 10` (signos de los NPC cercanos, cada 3 segundos), `C2 FF 11` (seguimiento) y
-`C2 FF 12` (ventana de la quest); el código `0xFF` es el de la interfaz de PeroniaMU. La DLL contesta con el
+`C2 FF 12` (ventana de la quest); el código `0xFF` es el de la interfaz de RebuildMu. La DLL contesta con el
 comando de chat `/quest`. `src/quests/quests.cpp` encadena el reparto de paquetes, el comienzo de la interfaz
 (`0x004D9C86`, como `healthbars.dll`: ahí proyecta los signos, sobre el mundo y debajo de las ventanas), el
-dibujo después de la interfaz y el mouse de las ventanas. Los botones usan el estilo de `src/ui/peroniaui`.
+dibujo después de la interfaz y el mouse de las ventanas. Los botones usan el estilo de `src/ui/rebuildui`.
 
 ## Archivos
 
@@ -823,9 +903,9 @@ dibujo después de la interfaz y el mouse de las ventanas. Los botones usan el e
 - `src/flight/`: `flight.dll`, monturas voladoras.
 - `src/resetbutton/`: `resetbutton.dll`, botón Reset cuando el personaje puede resetear.
 - `src/tokenshop/`: `tokenshop.dll`, solapas por clase en los mercaderes de tokens de las dungeons.
-- `src/ui/`: estilo de PeroniaMU para ventanas y botones nuevos (marco de metal, letras doradas, resplandor).
+- `src/ui/`: estilo de RebuildMu para ventanas y botones nuevos (marco de metal, letras doradas, resplandor).
 - `src/quests/`: `quests.dll`, signos de quest sobre los NPC, ventana de la quest y seguimiento.
-- `src/ui/`: `peroniaui`, estilo de los botones nuevos (se compila dentro de cada DLL que lo usa).
+- `src/ui/`: `rebuildui`, estilo de los botones nuevos (se compila dentro de cada DLL que lo usa).
 - `src/points/`: `points.dll`, puntos libres de más de 65535 en la ventana del personaje.
 - `src/eventboard/`: `eventboard.dll`, board de los próximos eventos (tecla H).
 - `src/muauto/`: `muauto.dll`, herramientas de prueba (modo de prueba, automatización, comandos de
@@ -849,15 +929,15 @@ cl /nologo /O2 /EHsc /LD /MT src\elites\elites.cpp user32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\resets\resets.cpp user32.lib
 cl /nologo /O2 /EHsc /LD /MT src\stacks\stacks.cpp user32.lib
 cl /nologo /O2 /EHsc /LD /MT src\loot\loot.cpp user32.lib opengl32.lib
-cl /nologo /O2 /EHsc /LD /MT src\espectros\espectros.cpp user32.lib opengl32.lib
-cl /nologo /O2 /EHsc /LD /MT src\cinematicas\cinematicas.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib winmm.lib
+cl /nologo /O2 /EHsc /LD /MT src\espectros\espectros.cpp src\ui\rebuildui.cpp user32.lib gdi32.lib opengl32.lib
+cl /nologo /O2 /EHsc /LD /MT src\cinematicas\cinematicas.cpp src\cinematicas\petrify.cpp src\ui\rebuildui.cpp user32.lib gdi32.lib opengl32.lib winmm.lib
 cl /nologo /O2 /EHsc /LD /MT src\tabmap\tabmap.cpp user32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\flight\flight.cpp user32.lib
-cl /nologo /O2 /EHsc /LD /MT src\resetbutton\resetbutton.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib
-cl /nologo /O2 /EHsc /LD /MT src\tokenshop\tokenshop.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib
-cl /nologo /O2 /EHsc /LD /MT src\quests\quests.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib
+cl /nologo /O2 /EHsc /LD /MT src\resetbutton\resetbutton.cpp src\ui\rebuildui.cpp user32.lib gdi32.lib opengl32.lib
+cl /nologo /O2 /EHsc /LD /MT src\tokenshop\tokenshop.cpp src\ui\rebuildui.cpp user32.lib gdi32.lib opengl32.lib
+cl /nologo /O2 /EHsc /LD /MT src\quests\quests.cpp src\ui\rebuildui.cpp user32.lib gdi32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\points\points.cpp user32.lib
-cl /nologo /O2 /EHsc /LD /MT src\eventboard\eventboard.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib
+cl /nologo /O2 /EHsc /LD /MT src\eventboard\eventboard.cpp src\ui\rebuildui.cpp user32.lib gdi32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\muauto\muauto.cpp src\muauto\automation.cpp src\muauto\gamecommands.cpp src\muauto\testmode.cpp src\muauto\fpsdiag.cpp user32.lib
 cl /nologo /O2 /EHsc /MT src\addimport.cpp
 cl /nologo /O2 /EHsc /MT src\injector.cpp /Fe:Camera3D.exe user32.lib

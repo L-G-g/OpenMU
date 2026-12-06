@@ -8,7 +8,7 @@ using MUnique.OpenMU.GameLogic.NPC;
 using MUnique.OpenMU.GameLogic.Views;
 
 /// <summary>
-/// A view plugin which shows the skill quests to a player, for quests.dll of the PeroniaMU client.
+/// A view plugin which shows the skill quests to a player, for quests.dll of the RebuildMu client.
 /// </summary>
 public interface ISkillQuestViewPlugIn : IViewPlugIn
 {

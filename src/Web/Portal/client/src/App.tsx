@@ -26,7 +26,7 @@ export function App() {
   useEffect(() => {
     const titles: Record<Page, string> = { inicio: '', ranking: 'Ranking', online: 'Jugando ahora', guilds: 'Guilds', guild: route.param ?? 'Guild', personaje: route.param ?? 'Personaje', eventos: 'Eventos', info: 'Cómo es el server', noticias: 'Novedades', registro: 'Crear cuenta', entrar: 'Entrar', cuenta: 'Mi cuenta', descargar: 'Descargar', mercado: 'Mercado', item: 'Mercado', misordenes: 'Mis órdenes' };
     const t = titles[route.page];
-    document.title = t ? `${t} · PeroniaMU` : 'PeroniaMU';
+    document.title = t ? `${t} · RebuildMu` : 'RebuildMu';
   }, [route]);
 
   const page = route.page;
@@ -39,7 +39,7 @@ export function App() {
       <a className="skip" href="#main">Ir al contenido</a>
       <header className="top">
         <div className="wrap top-in">
-          <A to="inicio" className="logo">PERONIA MU</A>
+          <A to="inicio" className="logo">REBUILD MU</A>
           <A to="online" className={`status ${server?.playersOnline ? 'live' : ''}`}>
             {server ? `${server.playersOnline} jugando` : 'server sin respuesta'}
           </A>
@@ -75,7 +75,7 @@ export function App() {
         {page === 'misordenes' && <MyMarketPage account={account} />}
       </main>
       <footer className="wrap foot">
-        <span>PeroniaMU · MU Online Season 6 · server privado entre amigos</span>
+        <span>RebuildMu · MU Online Season 6 · server privado entre amigos</span>
         <span>Hecho sobre OpenMU</span>
       </footer>
     </>
@@ -89,7 +89,7 @@ function Home({ server, account }: { server: ServerInfo | null; account: Account
   const rows = ranking.data;
   const next = events.data?.find((e) => new Date(e.startsAtUtc).getTime() > Date.now());
   const messages = useMemo(() => {
-    const m = ['BIENVENIDOS A PERONIA MU'];
+    const m = ['BIENVENIDOS A REBUILD MU'];
     if (server) m.push(`${server.playersOnline} JUGANDO AHORA`);
     if (rows?.[0]) m.push(`PUNTERO: ${rows[0].name.toUpperCase()} · ${rows[0].resets} RESETS`);
     if (next) m.push(`PROXIMO: ${next.name.toUpperCase()} ${new Date(next.startsAtUtc).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`);
@@ -102,7 +102,7 @@ function Home({ server, account }: { server: ServerInfo | null; account: Account
         <LedSign messages={messages} label="Cartel del server" />
         <div className="hero-copy">
           <h1 id="hero-t">El MU de siempre, con tus amigos y sin pagar nada</h1>
-          <p className="lead">PeroniaMU es un server privado de MU Online Season 6 con resets, dungeons y espectros. Si Gabi te pasó un código, te subís en un minuto.</p>
+          <p className="lead">RebuildMu es un server privado de MU Online Season 6 con resets, dungeons y espectros. Si Gabi te pasó un código, te subís en un minuto.</p>
           <div className="actions">
             {account ? (
               <A to="cuenta" className="btn">Ver mi cuenta</A>
@@ -363,7 +363,7 @@ function DownloadPage({ server }: { server: ServerInfo | null }) {
   return (
     <section className="page narrow">
       <h1>Descargar el juego</h1>
-      <p className="lead">El cliente es MU Season 6 con los arreglos de PeroniaMU: cámara 3D, 60 FPS, mapa con TAB, barras de vida y más.</p>
+      <p className="lead">El cliente es MU Season 6 con los arreglos de RebuildMu: cámara 3D, 60 FPS, mapa con TAB, barras de vida y más.</p>
       {server?.clientDownloadUrl ? (
         <a className="btn" href={server.clientDownloadUrl} target="_blank" rel="noopener noreferrer">Descargar cliente</a>
       ) : (

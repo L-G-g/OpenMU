@@ -203,8 +203,8 @@ internal class LegacyItemPriceCalculator
         { (int)SpecialItems.Halloween6, item => 150 * item.Durability() },
         { (int)SpecialItems.GemOfSecret, item => item.Level == 0 ? 60000 : 0 },
         { (int)SpecialItems.SuspiciousScrapOfPaper, item => 30000 * item.Durability() },
-        { (int)SpecialItems.GaionsOrder, _ => 100000 }, // PeroniaMU: sold at Lumen
-        { (int)SpecialItems.MirrorOfDimensions, _ => 100000 }, // PeroniaMU: sold at Lumen
+        { (int)SpecialItems.GaionsOrder, _ => 100000 }, // RebuildMu: sold at Lumen
+        { (int)SpecialItems.MirrorOfDimensions, _ => 100000 }, // RebuildMu: sold at Lumen
         { (int)SpecialItems.FirstSecromiconFragment, item => 30000 * item.Durability() },
         { (int)SpecialItems.SecondSecromiconFragment, item => 30000 * item.Durability() },
         { (int)SpecialItems.ThirdSecromiconFragment, item => 30000 * item.Durability() },

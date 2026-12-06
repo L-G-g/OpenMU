@@ -10,7 +10,7 @@ using MUnique.OpenMU.Persistence.Initialization.Updates;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
-/// The rework of the events of PeroniaMU, see <see cref="EventReworkPlugIn"/>: activates the plugin, and lets Devil Square,
+/// The rework of the events of RebuildMu, see <see cref="EventReworkPlugIn"/>: activates the plugin, and lets Devil Square,
 /// Blood Castle and Chaos Castle follow each other in a cycle: Blood Castle opens 10 minutes after Devil Square ended,
 /// Chaos Castle 10 minutes after Blood Castle ended, and Devil Square 45 minutes after Chaos Castle ended. An event ends
 /// when its players are taken out (entrance, countdown, game and exit durations of its definitions, rounded up to minutes).

@@ -18,7 +18,7 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      PORTAL_DOMAIN: ${PORTAL_DOMAIN:-peroniamu.duckdns.org}
+      PORTAL_DOMAIN: ${PORTAL_DOMAIN:-rebuildmu.duckdns.org}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

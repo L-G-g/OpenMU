@@ -10,7 +10,7 @@ using MUnique.OpenMU.GameLogic.Attributes;
 using MUnique.OpenMU.GameLogic.Story;
 
 /// <summary>
-/// The data of the story mode of PeroniaMU (see <see cref="StoryModeFeaturePlugIn"/>):
+/// The data of the story mode of RebuildMu (see <see cref="StoryModeFeaturePlugIn"/>):
 /// <list type="bullet">
 ///   <item>The attributes <see cref="Stats.StoryProgress"/> and <see cref="Stats.StoryFlags"/>, which keep the progress
 ///         of a character.</item>

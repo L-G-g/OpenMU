@@ -7,7 +7,7 @@ namespace MUnique.OpenMU.GameLogic.SkillQuests;
 using MUnique.OpenMU.DataModel.Configuration.Quests;
 
 /// <summary>
-/// The quest groups of the skill quests of PeroniaMU (see <see cref="SkillQuestFeaturePlugIn"/>).
+/// The quest groups of the skill quests of RebuildMu (see <see cref="SkillQuestFeaturePlugIn"/>).
 /// </summary>
 /// <remarks>
 /// The skill quests are normal <see cref="QuestDefinition"/>s of an NPC, but their group is in the range of

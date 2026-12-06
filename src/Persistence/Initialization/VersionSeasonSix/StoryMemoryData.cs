@@ -58,7 +58,43 @@ internal static class StoryMemoryData
         if (gameConfiguration.Maps.FirstOrDefault(m => m.Number == StoryMemory.SacrificeMapNumber && m.Discriminator == 0) is { } devias)
         {
             var viewerSpot = StoryMemory.Sacrifice.ViewerSpot;
-            AddMiniGameDefinition(context, gameConfiguration, GetOrCreateGate(context, devias, viewerSpot.X, viewerSpot.Y));
+            AddMiniGameDefinition(context, gameConfiguration, GetOrCreateGate(context, devias, viewerSpot.X, viewerSpot.Y), GameLevel, "Recuerdo: el sacrificio", "The stage of a memory of the story mode: the throne room of the castle of Devias, for one player.");
+        }
+
+        if (gameConfiguration.Maps.FirstOrDefault(m => m.Number == StoryMemory.SealMapNumber && m.Discriminator == 0) is { } lostTower)
+        {
+            var viewerSpot = StoryMemory.Seal.ViewerSpot;
+            AddMiniGameDefinition(context, gameConfiguration, GetOrCreateGate(context, lostTower, viewerSpot.X, viewerSpot.Y), StoryMemory.SealStageLevel, "Recuerdo: el primer sello", "The stage of a memory of the story mode: the hall of the four pits of fire of the Lost Tower, for one player.");
+        }
+
+        // The battles of the missions with summoned foes: an instance of the map for the player and its party.
+        byte battleLevel = StoryBattleContext.FirstGameLevel;
+        foreach (var step in StoryScript.Steps)
+        {
+            if (step.Objective is not { Kind: StoryObjectiveKind.SummonedFoes } objective)
+            {
+                continue;
+            }
+
+            if (gameConfiguration.Maps.FirstOrDefault(m => m.Number == objective.MapNumber && m.Discriminator == 0) is { } map)
+            {
+                var gate = GetOrCreateGate(context, map, objective.SpotX, objective.SpotY);
+                AddBattleDefinition(context, gameConfiguration, gate, battleLevel, $"Historia: {step.Chapter}", $"The battle of step {step.Number} of the story mode: an instance of the map for the player and its party, where only the foes of the mission appear.");
+            }
+
+            battleLevel++;
+        }
+    }
+
+    private static void AddBattleDefinition(IContext context, GameConfiguration gameConfiguration, ExitGate entrance, byte gameLevel, string name, string description)
+    {
+        AddMiniGameDefinition(context, gameConfiguration, entrance, gameLevel, name, description);
+        if (gameConfiguration.MiniGameDefinitions.FirstOrDefault(d => d.Type == MiniGameType.StoryScene && d.GameLevel == gameLevel) is { } definition)
+        {
+            definition.GameDuration = TimeSpan.FromMinutes(20);
+            definition.ExitDuration = TimeSpan.FromSeconds(1);
+            definition.MaximumPlayerCount = 5;
+            definition.MapCreationPolicy = MiniGameMapCreationPolicy.OnePerParty;
         }
     }
 
@@ -135,18 +171,18 @@ internal static class StoryMemoryData
         return gate;
     }
 
-    private static void AddMiniGameDefinition(IContext context, GameConfiguration gameConfiguration, ExitGate entrance)
+    private static void AddMiniGameDefinition(IContext context, GameConfiguration gameConfiguration, ExitGate entrance, byte gameLevel, string name, string description)
     {
-        if (gameConfiguration.MiniGameDefinitions.Any(d => d.Type == MiniGameType.StoryScene && d.GameLevel == GameLevel))
+        if (gameConfiguration.MiniGameDefinitions.Any(d => d.Type == MiniGameType.StoryScene && d.GameLevel == gameLevel))
         {
             return;
         }
 
         var definition = context.CreateNew<MiniGameDefinition>();
-        definition.SetGuid((short)MiniGameType.StoryScene, GameLevel);
+        definition.SetGuid((short)MiniGameType.StoryScene, gameLevel);
         gameConfiguration.MiniGameDefinitions.Add(definition);
-        definition.Name = "Recuerdo: el sacrificio";
-        definition.Description = "The stage of a memory of the story mode: the throne room of the castle of Devias, for one player.";
+        definition.Name = name;
+        definition.Description = description;
         definition.EnterDuration = TimeSpan.Zero;
         definition.GameDuration = TimeSpan.FromMinutes(10);
         definition.ExitDuration = TimeSpan.FromMinutes(1);
@@ -158,7 +194,7 @@ internal static class StoryMemoryData
         definition.Entrance = entrance;
         definition.Type = MiniGameType.StoryScene;
         definition.TicketItem = null;
-        definition.GameLevel = GameLevel;
+        definition.GameLevel = gameLevel;
         definition.MapCreationPolicy = MiniGameMapCreationPolicy.OnePerPlayer;
         definition.SaveRankingStatistics = false;
         definition.AllowParty = true;

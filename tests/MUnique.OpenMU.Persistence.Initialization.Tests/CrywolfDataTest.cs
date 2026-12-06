@@ -29,7 +29,7 @@ internal class CrywolfDataTest
         var contextProvider = new InMemoryPersistenceContextProvider();
         var gameConfiguration = await CreateConfigurationAsync(contextProvider).ConfigureAwait(false);
 
-        // PeroniaMU: Crywolf is on the map level ladder, in parallel to Swamp of Calmness (190 in the original game).
+        // RebuildMu: Crywolf is on the map level ladder, in parallel to Swamp of Calmness (190 in the original game).
         AssertEventData(gameConfiguration, 270);
     }
 
@@ -69,7 +69,7 @@ internal class CrywolfDataTest
         await update.ApplyUpdateAsync(contextProvider.CreateNewContext(), gameConfiguration).ConfigureAwait(false);
         await update.ApplyUpdateAsync(contextProvider.CreateNewContext(), gameConfiguration).ConfigureAwait(false);
 
-        // PeroniaMU: the update of the map level ladder raises it to 270 afterwards.
+        // RebuildMu: the update of the map level ladder raises it to 270 afterwards.
         AssertEventData(gameConfiguration, 190);
     }
 

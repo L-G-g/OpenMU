@@ -107,6 +107,13 @@ public sealed class CombatHandler
     private static readonly TargetedSkillDefaultPlugin DefaultPlugin = new();
 
     /// <summary>
+    /// The base skills which the client of a Rage Fighter announces with a rage attack (0x4A):
+    /// Beast Uppercut, Chain Drive, Dark Side and Dragon Slasher. Their master skills share the
+    /// base skill.
+    /// </summary>
+    private static readonly HashSet<short> RageAttackSkills = [261, 262, 263, 265];
+
+    /// <summary>
     /// Cache of the combat-relevant stats of monster definitions (config data, immutable at runtime),
     /// so the safety checks of hundreds of bots don't re-scan the attribute lists every tick. Keyed by
     /// the monster number rather than the definition instance, so a configuration reload (which builds
@@ -480,6 +487,16 @@ public sealed class CombatHandler
             return;
         }
 
+        if (RageAttackSkills.Contains(skillEntry.GetBaseSkill().Number))
+        {
+            // The client of a Rage Fighter announces these skills with a rage attack (0x4A), and the
+            // other clients only play their animation when the server relays it. Without it the
+            // fighter of a bot or spectre just stands there while its targets take damage.
+            await this._player.ForEachWorldObserverAsync<IShowRageAttackPlugIn>(
+                p => p.ShowAttackAsync(this._player, target, (ushort)skill.Number),
+                includeThis: true).ConfigureAwait(false);
+        }
+
         if (skill.SkillType is SkillType.AreaSkillAutomaticHits or SkillType.AreaSkillExplicitTarget or SkillType.AreaSkillExplicitHits)
         {
             await this.ExecuteAreaSkillAttackAsync(target, skillEntry, isCombo).ConfigureAwait(false);
@@ -676,7 +693,7 @@ public sealed class CombatHandler
 
         foreach (var monster in monstersInRange)
         {
-            await monster.AttackByAsync(this._player, skillEntry, isCombo).ConfigureAwait(false);
+            await this.HitWithAreaSkillAsync(monster, skillEntry, isCombo).ConfigureAwait(false);
         }
 
         // A player target is hit by the area skill as well. Outside of free-for-all events ONLY the
@@ -705,8 +722,22 @@ public sealed class CombatHandler
             if (player.IsAlive && !player.IsAtSafezone()
                 && BotPvpRules.IsLegalPvpTarget(this._player, player))
             {
-                await player.AttackByAsync(this._player, skillEntry, isCombo).ConfigureAwait(false);
+                await this.HitWithAreaSkillAsync(player, skillEntry, isCombo).ConfigureAwait(false);
             }
+        }
+    }
+
+    /// <summary>
+    /// Hits the target as often as the skill hits per attack, like <see cref="AreaSkillAttackAction"/>
+    /// does for a player: the four hits of Dragon Roar are its whole damage.
+    /// </summary>
+    private async ValueTask HitWithAreaSkillAsync(IAttackable target, SkillEntry skillEntry, bool isCombo)
+    {
+        var hits = skillEntry.Skill!.NumberOfHitsPerAttack;
+        await target.AttackByAsync(this._player, skillEntry, isCombo, 1, hits > 1 ? false : null).ConfigureAwait(false);
+        for (int hit = 2; hit <= hits && target.IsAlive; hit++)
+        {
+            await target.AttackByAsync(this._player, skillEntry, isCombo, 1, hit == hits).ConfigureAwait(false);
         }
     }
 

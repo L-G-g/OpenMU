@@ -3,7 +3,7 @@
 // Los mercaderes de tokens de las dungeons (Zienna en Devias y los de Tarkan y Kanturu) venden el mejor set, escudo y
 // armas de su dungeon para cada clase, a cambio de los tokens que da completar la dungeon. La tienda del juego solo
 // conoce una lista de items con precio en zen, asi que el servidor muestra la lista de una clase por vez y esta DLL
-// agrega lo que falta, con el estilo de PeroniaMU (src\ui\peroniaui.h):
+// agrega lo que falta, con el estilo de RebuildMu (src\ui\rebuildui.h):
 //   - Siete solapas a la izquierda de la ventana del mercader, una por clase, cada una con su icono: Espada (DK),
 //     Baculo (DW), Arco (ELF), Libro (SUM), Espada y baculo cruzados (MG), Cetro (DL) y Punio (RF). La solapa abierta
 //     queda resaltada. El click manda el chat "/tab N" y el servidor contesta con la lista de esa clase.
@@ -25,7 +25,7 @@
 //     hace el click derecho de camera3d.dll; de su grilla salen la posicion y el tamano de los casilleros.
 
 #include "../shared.h"
-#include "../ui/peroniaui.h"
+#include "../ui/rebuildui.h"
 #include "icons.h"
 
 #include <stdio.h>
@@ -238,9 +238,9 @@ namespace
         return false;
     }
 
-    PeroniaUi::Rect TabRect(int tab, float gridX, float gridY)
+    RebuildUi::Rect TabRect(int tab, float gridX, float gridY)
     {
-        const float width = g_tabWidth > 0 ? g_tabWidth : PeroniaUi::SquareWidth(g_tabHeight);
+        const float width = g_tabWidth > 0 ? g_tabWidth : RebuildUi::SquareWidth(g_tabHeight);
         return { gridX - g_tabRight - width, gridY + g_tabTop + tab * (g_tabHeight + g_tabGap), width, g_tabHeight };
     }
 
@@ -248,7 +248,7 @@ namespace
     {
         for (int tab = 0; tab < TabCount; ++tab)
         {
-            if (PeroniaUi::MouseInside(TabRect(tab, gridX, gridY)))
+            if (RebuildUi::MouseInside(TabRect(tab, gridX, gridY)))
             {
                 return tab;
             }
@@ -259,8 +259,8 @@ namespace
 
     const ShopItem* ItemUnderMouse(float gridX, float gridY)
     {
-        const float mouseX = PeroniaUi::MouseX();
-        const float mouseY = PeroniaUi::MouseY();
+        const float mouseX = RebuildUi::MouseX();
+        const float mouseY = RebuildUi::MouseY();
         for (int i = 0; i < g_itemCount; ++i)
         {
             const ShopItem& item = g_items[i];
@@ -382,34 +382,34 @@ namespace
     }
 
     // El icono de la solapa, centrado y cuadrado en pantalla, con una sombra debajo.
-    void DrawIcon(int tab, const PeroniaUi::Rect& rect, bool selected, bool hover, bool pressed)
+    void DrawIcon(int tab, const RebuildUi::Rect& rect, bool selected, bool hover, bool pressed)
     {
         float iconHeight = rect.height - 10.0f;
-        float iconWidth = PeroniaUi::SquareWidth(iconHeight);
+        float iconWidth = RebuildUi::SquareWidth(iconHeight);
         if (iconWidth > rect.width - 6.0f)
         {
             iconWidth = rect.width - 6.0f;
-            iconHeight *= iconWidth / PeroniaUi::SquareWidth(iconHeight);
+            iconHeight *= iconWidth / RebuildUi::SquareWidth(iconHeight);
         }
 
         const float push = pressed ? 1.0f : 0.0f;
-        const PeroniaUi::Rect icon = { rect.left + (rect.width - iconWidth) / 2 + push,
+        const RebuildUi::Rect icon = { rect.left + (rect.width - iconWidth) / 2 + push,
             rect.top + (rect.height - iconHeight) / 2 + push, iconWidth, iconHeight };
-        const PeroniaUi::Rect shadow = { icon.left + 1.0f, icon.top + 1.0f, icon.width, icon.height };
+        const RebuildUi::Rect shadow = { icon.left + 1.0f, icon.top + 1.0f, icon.width, icon.height };
         const float u0 = static_cast<float>(tab) / TabCount;
         const float u1 = static_cast<float>(tab + 1) / TabCount;
-        PeroniaUi::MaskIcon(g_iconTexture, shadow, u0, u1, 0.10f, 0.06f, 0.0f, 0.85f);
+        RebuildUi::MaskIcon(g_iconTexture, shadow, u0, u1, 0.10f, 0.06f, 0.0f, 0.85f);
         if (selected)
         {
-            PeroniaUi::MaskIcon(g_iconTexture, icon, u0, u1, 1.0f, 0.93f, 0.59f, 1.0f); // dorado claro
+            RebuildUi::MaskIcon(g_iconTexture, icon, u0, u1, 1.0f, 0.93f, 0.59f, 1.0f); // dorado claro
         }
         else if (hover)
         {
-            PeroniaUi::MaskIcon(g_iconTexture, icon, u0, u1, 1.0f, 0.82f, 0.24f, 1.0f); // dorado
+            RebuildUi::MaskIcon(g_iconTexture, icon, u0, u1, 1.0f, 0.82f, 0.24f, 1.0f); // dorado
         }
         else
         {
-            PeroniaUi::MaskIcon(g_iconTexture, icon, u0, u1, 0.62f, 0.52f, 0.26f, 1.0f); // dorado apagado
+            RebuildUi::MaskIcon(g_iconTexture, icon, u0, u1, 0.62f, 0.52f, 0.26f, 1.0f); // dorado apagado
         }
     }
 
@@ -420,40 +420,40 @@ namespace
             if (!g_iconTried)
             {
                 g_iconTried = true;
-                g_iconTexture = PeroniaUi::CreateMaskTexture(TokenShopIcons, TokenShopIconSize * TokenShopIconCount, TokenShopIconSize);
+                g_iconTexture = RebuildUi::CreateMaskTexture(TokenShopIcons, TokenShopIconSize * TokenShopIconCount, TokenShopIconSize);
             }
 
             const int hoverTab = TabUnderMouse(gridX, gridY);
             const ShopItem* const hoverItem = hoverTab < 0 ? ItemUnderMouse(gridX, gridY) : nullptr;
-            const PeroniaUi::Rect info = { gridX, gridY + gridHeight + g_infoTop, gridWidth, g_infoHeight };
-            PeroniaUi::Rect name{};
-            PeroniaUi::BeginShapes();
+            const RebuildUi::Rect info = { gridX, gridY + gridHeight + g_infoTop, gridWidth, g_infoHeight };
+            RebuildUi::Rect name{};
+            RebuildUi::BeginShapes();
             for (int tab = 0; tab < TabCount; ++tab)
             {
-                const PeroniaUi::Rect rect = TabRect(tab, gridX, gridY);
+                const RebuildUi::Rect rect = TabRect(tab, gridX, gridY);
                 const bool selected = tab == g_tab;
-                const PeroniaUi::ButtonState state = PeroniaUi::StateOf(rect, true);
-                const bool hover = state == PeroniaUi::ButtonState::Hover || state == PeroniaUi::ButtonState::Pressed;
+                const RebuildUi::ButtonState state = RebuildUi::StateOf(rect, true);
+                const bool hover = state == RebuildUi::ButtonState::Hover || state == RebuildUi::ButtonState::Pressed;
                 if (selected)
                 {
-                    PeroniaUi::Glow(rect, 0.7f);
+                    RebuildUi::Glow(rect, 0.7f);
                 }
 
                 // La solapa abierta queda como apretada.
-                PeroniaUi::MetalButton(rect, selected ? PeroniaUi::ButtonState::Hover : state);
-                DrawIcon(tab, rect, selected, hover, state == PeroniaUi::ButtonState::Pressed);
+                RebuildUi::MetalButton(rect, selected ? RebuildUi::ButtonState::Hover : state);
+                DrawIcon(tab, rect, selected, hover, state == RebuildUi::ButtonState::Pressed);
             }
 
-            PeroniaUi::Panel(info, 0.85f);
+            RebuildUi::Panel(info, 0.85f);
             if (hoverTab >= 0)
             {
                 // Nombre de la clase a la izquierda de la solapa.
-                const PeroniaUi::Rect rect = TabRect(hoverTab, gridX, gridY);
+                const RebuildUi::Rect rect = TabRect(hoverTab, gridX, gridY);
                 name = { rect.left - 84.0f, rect.top + (rect.height - 14.0f) / 2, 80.0f, 14.0f };
-                PeroniaUi::Panel(name, 0.85f);
+                RebuildUi::Panel(name, 0.85f);
             }
 
-            PeroniaUi::EndShapes();
+            RebuildUi::EndShapes();
 
             char text[96];
             if (hoverItem != nullptr)
@@ -466,10 +466,10 @@ namespace
             }
 
             const bool enough = hoverItem == nullptr || g_tokens >= hoverItem->price;
-            PeroniaUi::ButtonText(info, text, enough ? PeroniaUi::GoldText : PeroniaUi::Rgb(255, 110, 90), false, false);
+            RebuildUi::ButtonText(info, text, enough ? RebuildUi::GoldText : RebuildUi::Rgb(255, 110, 90), false, false);
             if (hoverTab >= 0)
             {
-                PeroniaUi::ButtonText(name, ClassNames[hoverTab], PeroniaUi::GoldTextHover, false, false);
+                RebuildUi::ButtonText(name, ClassNames[hoverTab], RebuildUi::GoldTextHover, false, false);
             }
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
@@ -523,7 +523,7 @@ extern "C" __declspec(dllexport) bool StartTokenShop(const TokenShopHost* host)
     }
 
     g_log = host->log;
-    PeroniaUi::Initialize(host->iniPath, host->log);
+    RebuildUi::Initialize(host->iniPath, host->log);
     g_tabWidth = ReadFloat(host->iniPath, "TabWidth", g_tabWidth);
     g_tabHeight = ReadFloat(host->iniPath, "TabHeight", g_tabHeight);
     g_tabGap = ReadFloat(host->iniPath, "TabGap", g_tabGap);

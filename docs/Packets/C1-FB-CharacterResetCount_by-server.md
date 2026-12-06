@@ -2,7 +2,7 @@
 
 ## Is sent when
 
-The character information was sent to the client, e.g. when entering the game or after a reset. This packet is not part of the original protocol; it's understood by the client mod resets.dll of the PeroniaMU season 6 client. The original client ignores it.
+The character information was sent to the client, e.g. when entering the game or after a reset. This packet is not part of the original protocol; it's understood by the client mod resets.dll of the RebuildMu season 6 client. The original client ignores it.
 
 ## Causes the following actions on the client side
 

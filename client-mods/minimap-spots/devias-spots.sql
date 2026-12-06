@@ -1,4 +1,4 @@
--- One-off for the live database of PeroniaMU (2026-10-15): rebuilds the monster spots of Devias
+-- One-off for the live database of RebuildMu (2026-10-15): rebuilds the monster spots of Devias
 -- from its original spawns, which had been changed by hand before the update "Group Monsters Into Spots".
 -- Backup: D:\OpenMU-backups\db\antes-devias-spots-2026-10-15.dump
 BEGIN;

@@ -282,6 +282,19 @@ internal sealed class PlayerMapTransitions
     }
 
     /// <summary>
+    /// Removes the player from its current map until the next warp, e.g. a spectre which waits while its owner
+    /// is in a safezone. Unlike <see cref="RemoveFromCurrentMapAsync"/>, it also stops the walk, clears the
+    /// observed objects and removes the summon, like a warp does.
+    /// </summary>
+    public async ValueTask LeaveMapUntilWarpAsync()
+    {
+        if (await this.TryRemoveFromCurrentMapAsync(false).ConfigureAwait(false))
+        {
+            this._player.SetCurrentMapSilently(null);
+        }
+    }
+
+    /// <summary>
     /// Removes the player from its current map, e.g. when it leaves the game.
     /// </summary>
     public async ValueTask RemoveFromCurrentMapAsync()

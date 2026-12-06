@@ -166,7 +166,7 @@ using BeforeRenderCallback = void (*)();
 // 2 recien apretada, 3 apretada, 1 recien soltada); puede cambiar estados para que el juego no vea una tecla.
 using KeyTickCallback = void (*)(BYTE* keyStates);
 
-// Click derecho sobre un item equipable del inventario (lugar del servidor: 12 + fila * 8 + columna).
+// Click derecho sobre un item del inventario, sin otra ventana con items abierta (lugar del servidor: 12 + fila * 8 + columna).
 // Devuelve true si lo usa (y el click derecho no hace nada mas).
 using RightClickFilter = bool (*)(int inventorySlot);
 
@@ -307,7 +307,7 @@ struct QuestsHost
 {
     int version;
     LogFunction log;
-    const char* iniPath; // camera3d.ini, para leer las secciones [Quests] y [PeroniaUi]
+    const char* iniPath; // camera3d.ini, para leer las secciones [Quests] y [RebuildUi]
 };
 
 // bool StartQuests(const QuestsHost* host): se llama una vez, despues de StartTabMap.
@@ -327,7 +327,7 @@ struct EventBoardHost
 {
     int version;
     LogFunction log;
-    const char* iniPath; // camera3d.ini, para leer las secciones [EventBoard] y [PeroniaUi]
+    const char* iniPath; // camera3d.ini, para leer las secciones [EventBoard] y [RebuildUi]
     void (*setKeyTick)(KeyTickCallback callback);
 };
 

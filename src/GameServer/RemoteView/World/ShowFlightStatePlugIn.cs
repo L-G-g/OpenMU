@@ -15,7 +15,7 @@ using MUnique.OpenMU.PlugIns;
 /// <summary>
 /// Sends <c>C1 06 FE [object id, big endian] [speed factor in percent while flying, 0 not]</c> when a player
 /// starts or stops flying, changes its speed (other wings), or a flying player comes into view. This packet is not part of the original protocol; it's understood
-/// by the client mod flight.dll of the PeroniaMU season 6 client. The original client ignores codes above 0xF9.
+/// by the client mod flight.dll of the RebuildMu season 6 client. The original client ignores codes above 0xF9.
 /// </summary>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.ShowFlightStatePlugIn_Name), Description = nameof(PlugInResources.ShowFlightStatePlugIn_Description), ResourceType = typeof(PlugInResources))]
