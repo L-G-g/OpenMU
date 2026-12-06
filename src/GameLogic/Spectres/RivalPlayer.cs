@@ -62,7 +62,7 @@ public sealed class RivalPlayer : OfflinePlayer, ISpectreCharacter
     public override string DisplayName => this._storyName ?? SpectreHub.GetRivalName(this.Kind);
 
     /// <summary>
-    /// Gets the name of the rival as the client of the PeroniaMU shows it, e.g. "Guerrero Olvidado", or the name of the spectre
+    /// Gets the name of the rival as the client of the RebuildMu shows it, e.g. "Guerrero Olvidado", or the name of the spectre
     /// when its story is finished, e.g. "Godofredo el Legendario".
     /// </summary>
     public string Title => this._storyName ?? SpectreHub.GetTitle(this.Owner, this.Kind, this.Tier);

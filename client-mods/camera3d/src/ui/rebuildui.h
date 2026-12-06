@@ -1,11 +1,11 @@
-// peroniaui - Estilo de las ventanas y botones nuevos de PeroniaMU (cliente MU 1.04d con camera3d.dll).
+// rebuildui - Estilo de las ventanas y botones nuevos de RebuildMu (cliente MU 1.04d con camera3d.dll).
 //
 // Las DLL de las funciones nuevas (resetbutton.dll, y despues loot.dll, espectros.dll, etc.) dibujan sus
 // botones con estas piezas para que se vean como la interfaz del juego: marco de metal oscuro con bisel,
 // como los botones de las ventanas de entrada a Devil Square o Blood Castle, letras doradas con borde oscuro y,
 // para lo importante, un resplandor dorado detras.
 //
-// Se compila dentro de cada DLL (src\ui\peroniaui.cpp en la linea de cl). Todo se dibuja con OpenGL en la
+// Se compila dentro de cada DLL (src\ui\rebuildui.cpp en la linea de cl). Todo se dibuja con OpenGL en la
 // proyeccion 2D que deja el juego despues de dibujar su interfaz (pixeles, origen abajo a la izquierda); las
 // medidas se dan en coordenadas de 640x480, como las del mouse del juego.
 #pragma once
@@ -14,9 +14,9 @@
 
 using LogFunction = void (*)(const char* format, ...);
 
-namespace PeroniaUi
+namespace RebuildUi
 {
-    // Una vez, al arrancar la DLL: lee [PeroniaUi] de camera3d.ini (StoneTexture: textura de piedra de la cara de
+    // Una vez, al arrancar la DLL: lee [RebuildUi] de camera3d.ini (StoneTexture: textura de piedra de la cara de
     // los botones, un .OZJ del cliente; por defecto Data\Interface\newui_msgbox_back.OZJ).
     void Initialize(const char* iniPath, LogFunction log);
 
@@ -69,7 +69,7 @@ namespace PeroniaUi
     // strength: 0 a 1 (por ejemplo, mas fuerte con el mouse encima).
     void Glow(const Rect& rect, float strength);
 
-    // Boton con el marco original del juego ([PeroniaUi] ButtonTexture, por defecto newui_btn_empty_big.OZT, el de
+    // Boton con el marco original del juego ([RebuildUi] ButtonTexture, por defecto newui_btn_empty_big.OZT, el de
     // Devil Square, con ButtonStates estados uno debajo del otro). Sin ese archivo: marco de metal oscuro con bisel
     // y cara de piedra.
     void MetalButton(const Rect& rect, ButtonState state);

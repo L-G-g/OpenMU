@@ -2,7 +2,7 @@
 
 ## Is sent when
 
-The health of an observed non-player object (e.g. a monster) changed by a hit, or a damaged object came into view. This packet is not part of the original protocol; it's understood by the client mod camera3d.dll of the PeroniaMU season 6 client. The original client ignores it.
+The health of an observed non-player object (e.g. a monster) changed by a hit, or a damaged object came into view. This packet is not part of the original protocol; it's understood by the client mod camera3d.dll of the RebuildMu season 6 client. The original client ignores it.
 
 ## Causes the following actions on the client side
 

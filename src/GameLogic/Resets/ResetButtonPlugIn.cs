@@ -11,7 +11,7 @@ using MUnique.OpenMU.PlugIns;
 
 /// <summary>
 /// Tells the clients every second whether their character can do a reset right now (<see cref="ResetAvailability"/>),
-/// so that the PeroniaMU client (resetbutton.dll) shows its reset button only then. The button sends the chat command /reset.
+/// so that the RebuildMu client (resetbutton.dll) shows its reset button only then. The button sends the chat command /reset.
 /// </summary>
 /// <remarks>
 /// The state is sent when it changes and, while the character can reset, again every few seconds,

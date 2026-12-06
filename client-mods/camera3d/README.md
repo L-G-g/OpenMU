@@ -120,7 +120,7 @@ el cambio de mapa (`0x006408F0`), el menú de Esc (`0x007D3320`) y el botón del
 
 ## Skills de arma sin el arma
 
-En PeroniaMU las armas no dan skills: las skills de arma (Defense, Falling Slash, Lunge, Uppercut, Cyclone,
+En RebuildMu las armas no dan skills: las skills de arma (Defense, Falling Slash, Lunge, Uppercut, Cyclone,
 Slash, Triple Shot, Power Slash, Force Wave, Killing Blow, Beast Uppercut, Phoenix Shot) se aprenden con las
 quests de skills. El cliente original solo las deja usar si el arma equipada las trae; con `camera3d.dll` se
 usan con cualquier arma o sin arma, siempre que estén en la lista de skills que manda el servidor.
@@ -495,7 +495,7 @@ Completar una dungeon da tokens (Gelid Token en Devias, Arid Token en Tarkan, An
 versión normal y dos en la Extrema), y el mercader de cada dungeon (Zienna en Devias y los mercaderes junto a los
 guardias de las dungeons de Tarkan y Kanturu) vende por esos tokens el mejor set, escudo y armas de su dungeon
 para cada clase. La tienda del juego solo conoce una lista de items con precio en zen, así que el servidor muestra
-la lista de una clase por vez (al abrir, la del personaje) y `tokenshop.dll` agrega, con el estilo de PeroniaMU:
+la lista de una clase por vez (al abrir, la del personaje) y `tokenshop.dll` agrega, con el estilo de RebuildMu:
 
 - Siete solapas a la izquierda de la ventana del mercader, una por clase, con su icono: Espada (DK), Báculo (DW),
   Arco (ELF), Libro (SUM), Espada y báculo cruzados (MG), Cetro (DL) y Puño (RF). La solapa abierta queda
@@ -524,11 +524,11 @@ y por item `[casillero] [ancho] [alto] [precio, 2 bytes]`. Las solapas se muestr
 dentro de la DLL (`src/tokenshop/icons.h`, generado con `icons.py`) que se dibujan en dorado con `MaskIcon` del
 estilo; no hace falta ningún archivo aparte.
 
-## Botón de reset (resetbutton.dll) y estilo de PeroniaMU (src/ui)
+## Botón de reset (resetbutton.dll) y estilo de RebuildMu (src/ui)
 
 Cuando el personaje puede resetear (nivel, zen, límite de resets e items: lo mismo que pide `/reset`), aparece
 un botón **Reset** abajo en el centro de la pantalla, arriba de la barra de habilidades. Tiene el estilo nuevo
-de PeroniaMU: marco de metal oscuro con bisel (como los botones de la entrada a Devil Square), letras doradas con
+de RebuildMu: marco de metal oscuro con bisel (como los botones de la entrada a Devil Square), letras doradas con
 borde oscuro y un resplandor dorado detrás que late, con rayos que giran despacio y un reflejo que cruza el botón.
 El click manda el chat `/reset`. A la derecha del botón hay un botoncito de minimizar (una raya dorada): lo achica
 a un cuadradito con una **R**, arriba de la barra de habilidades en el borde derecho de la pantalla; un click en la
@@ -548,7 +548,8 @@ MiniSize=16    ; minimizado: alto del cuadradito con la R (coordenadas de 480)
 MiniBottom=427 ; minimizado: su borde de abajo (la barra empieza en 429)
 MiniRight=638  ; minimizado: su borde derecho (640 = borde de la pantalla)
 
-[PeroniaUi]
+[RebuildUi]
+; (antes se llamaba [PeroniaUi]: un ini viejo con esa seccion sigue andando)
 ; piedra de la cara de los botones (un .OZJ del cliente; sin comentario en la misma linea)
 StoneTexture=Data\Interface\newui_msgbox_back.OZJ
 ; marco original de los botones (el de Devil Square, 3 estados uno debajo del otro); vacio: marco dibujado
@@ -558,11 +559,11 @@ ButtonStates=3
 
 El servidor (plugins "Reset button", que revisa cada segundo, y "Show Reset Button (resetbutton.dll)") manda
 `C1 05 FF 00 [0 o 1]` cuando cambia y, mientras se puede resetear, cada 3 segundos. El código `0xFF` queda para
-las ventanas y botones de PeroniaMU (subcódigo `0x00`: el botón de reset). El `main.exe` original lo ignora. Con
+las ventanas y botones de RebuildMu (subcódigo `0x00`: el botón de reset). El `main.exe` original lo ignora. Con
 `C3 F3 03` (entrar al juego, otro personaje, después de un reset) el botón se esconde hasta el próximo aviso, y
 después de un click se esconde 4 segundos esperando la respuesta.
 
-El estilo está en `src/ui/peroniaui.h` / `peroniaui.cpp`, que se compila dentro de cada DLL que lo usa:
+El estilo está en `src/ui/rebuildui.h` / `rebuildui.cpp`, que se compila dentro de cada DLL que lo usa:
 `MetalButton` (el marco original de los botones de Devil Square, `newui_btn_empty_big.OZT`: un TGA con 4 bytes de cabecera, dibujado en tres partes para que las puntas no se deformen; sin ese archivo, un marco dibujado con la cara de piedra de la interfaz original: lee el `.OZJ` del cliente, que es un JPEG con una cabecera adelante, lo decodifica con WIC y lo repite a su tamaño real; sin el archivo queda metal liso), `Glow` (resplandor), `Shine` (reflejo) y `ButtonText` (texto dorado con la fuente del
 juego). La idea es pasar después a este estilo las ventanas y botones de las otras DLL (`loot.dll`,
 `espectros.dll`, etc.). Las llamadas que encadena son las mismas que `espectros.dll`: reparto de paquetes
@@ -750,7 +751,7 @@ de la entrada de Atlans y pasa en la sala del trono del castillo de Devias.
 - Al mostrar una línea con aviso se manda `/historia linea [número]` (el servidor hace entrar a un actor). El botón
   final y Esc mandan `/historia salir`, y la pantalla queda en negro hasta que el jugador vuelve a su mapa.
 - El sonido de fondo es un archivo del cliente (un .wav PCM; el primer recuerdo usa `Data\Sound\RecuerdoSacrificio.wav`,
-  que no es del cliente original: va con el cliente de PeroniaMU y sin él la escena queda sin música) y suena con `PlaySound` en vez de la música del mapa: mientras dura, la tabla de mp3 del juego
+  que no es del cliente original: va con el cliente de RebuildMu y sin él la escena queda sin música) y suena con `PlaySound` en vez de la música del mapa: mientras dura, la tabla de mp3 del juego
   (`0x00E609F0`) apunta a un nombre que no existe y ese nombre queda como el que suena (`0x00E8C2A8`), así el juego no
   vuelve a poner la música del mapa; al terminar se repone la tabla y el juego la pone solo. `Music=0` en
   `[Cinematicas]` lo apaga. Suena aunque la música del juego esté apagada.
@@ -781,10 +782,10 @@ HeadMargin=70   ; altura del signo sobre la cabeza del NPC (unidades del mundo)
 ```
 
 El servidor manda `C2 FF 10` (signos de los NPC cercanos, cada 3 segundos), `C2 FF 11` (seguimiento) y
-`C2 FF 12` (ventana de la quest); el código `0xFF` es el de la interfaz de PeroniaMU. La DLL contesta con el
+`C2 FF 12` (ventana de la quest); el código `0xFF` es el de la interfaz de RebuildMu. La DLL contesta con el
 comando de chat `/quest`. `src/quests/quests.cpp` encadena el reparto de paquetes, el comienzo de la interfaz
 (`0x004D9C86`, como `healthbars.dll`: ahí proyecta los signos, sobre el mundo y debajo de las ventanas), el
-dibujo después de la interfaz y el mouse de las ventanas. Los botones usan el estilo de `src/ui/peroniaui`.
+dibujo después de la interfaz y el mouse de las ventanas. Los botones usan el estilo de `src/ui/rebuildui`.
 
 ## Archivos
 
@@ -823,9 +824,9 @@ dibujo después de la interfaz y el mouse de las ventanas. Los botones usan el e
 - `src/flight/`: `flight.dll`, monturas voladoras.
 - `src/resetbutton/`: `resetbutton.dll`, botón Reset cuando el personaje puede resetear.
 - `src/tokenshop/`: `tokenshop.dll`, solapas por clase en los mercaderes de tokens de las dungeons.
-- `src/ui/`: estilo de PeroniaMU para ventanas y botones nuevos (marco de metal, letras doradas, resplandor).
+- `src/ui/`: estilo de RebuildMu para ventanas y botones nuevos (marco de metal, letras doradas, resplandor).
 - `src/quests/`: `quests.dll`, signos de quest sobre los NPC, ventana de la quest y seguimiento.
-- `src/ui/`: `peroniaui`, estilo de los botones nuevos (se compila dentro de cada DLL que lo usa).
+- `src/ui/`: `rebuildui`, estilo de los botones nuevos (se compila dentro de cada DLL que lo usa).
 - `src/points/`: `points.dll`, puntos libres de más de 65535 en la ventana del personaje.
 - `src/eventboard/`: `eventboard.dll`, board de los próximos eventos (tecla H).
 - `src/muauto/`: `muauto.dll`, herramientas de prueba (modo de prueba, automatización, comandos de
@@ -850,14 +851,14 @@ cl /nologo /O2 /EHsc /LD /MT src\resets\resets.cpp user32.lib
 cl /nologo /O2 /EHsc /LD /MT src\stacks\stacks.cpp user32.lib
 cl /nologo /O2 /EHsc /LD /MT src\loot\loot.cpp user32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\espectros\espectros.cpp user32.lib opengl32.lib
-cl /nologo /O2 /EHsc /LD /MT src\cinematicas\cinematicas.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib winmm.lib
+cl /nologo /O2 /EHsc /LD /MT src\cinematicas\cinematicas.cpp src\ui\rebuildui.cpp user32.lib gdi32.lib opengl32.lib winmm.lib
 cl /nologo /O2 /EHsc /LD /MT src\tabmap\tabmap.cpp user32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\flight\flight.cpp user32.lib
-cl /nologo /O2 /EHsc /LD /MT src\resetbutton\resetbutton.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib
-cl /nologo /O2 /EHsc /LD /MT src\tokenshop\tokenshop.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib
-cl /nologo /O2 /EHsc /LD /MT src\quests\quests.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib
+cl /nologo /O2 /EHsc /LD /MT src\resetbutton\resetbutton.cpp src\ui\rebuildui.cpp user32.lib gdi32.lib opengl32.lib
+cl /nologo /O2 /EHsc /LD /MT src\tokenshop\tokenshop.cpp src\ui\rebuildui.cpp user32.lib gdi32.lib opengl32.lib
+cl /nologo /O2 /EHsc /LD /MT src\quests\quests.cpp src\ui\rebuildui.cpp user32.lib gdi32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\points\points.cpp user32.lib
-cl /nologo /O2 /EHsc /LD /MT src\eventboard\eventboard.cpp src\ui\peroniaui.cpp user32.lib gdi32.lib opengl32.lib
+cl /nologo /O2 /EHsc /LD /MT src\eventboard\eventboard.cpp src\ui\rebuildui.cpp user32.lib gdi32.lib opengl32.lib
 cl /nologo /O2 /EHsc /LD /MT src\muauto\muauto.cpp src\muauto\automation.cpp src\muauto\gamecommands.cpp src\muauto\testmode.cpp src\muauto\fpsdiag.cpp user32.lib
 cl /nologo /O2 /EHsc /MT src\addimport.cpp
 cl /nologo /O2 /EHsc /MT src\injector.cpp /Fe:Camera3D.exe user32.lib

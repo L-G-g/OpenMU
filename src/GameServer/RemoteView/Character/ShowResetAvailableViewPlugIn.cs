@@ -10,11 +10,11 @@ using MUnique.OpenMU.Network;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
-/// The implementation of the <see cref="IShowResetAvailablePlugIn"/> for the reset button of resetbutton.dll in the PeroniaMU season 6 client.
+/// The implementation of the <see cref="IShowResetAvailablePlugIn"/> for the reset button of resetbutton.dll in the RebuildMu season 6 client.
 /// </summary>
 /// <remarks>
 /// The packet isn't part of the original protocol, and the original client ignores it:
-/// <c>C1 05 FF 00 [available: 0 or 1]</c>. The code 0xFF is meant for the windows and buttons of the PeroniaMU
+/// <c>C1 05 FF 00 [available: 0 or 1]</c>. The code 0xFF is meant for the windows and buttons of the RebuildMu
 /// interface; the sub code 0x00 is the reset button. The button answers with the chat command /reset.
 /// </remarks>
 [PlugIn]

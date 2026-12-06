@@ -451,7 +451,7 @@ public static class IntroducedGameVersions
         (12, 112, 116, GameVersion.Season5Episode4), // Seed Sphere (Fire) (3) - Seed Sphere (Lightning) (3)
         (12, 117, 117, GameVersion.Season6Episode1), // Seed Sphere (Earth) (3)
 
-        // PeroniaMU: the spheres 4 and 5 (12/73, 12/74) and their seed spheres (12/118 to 12/129) are not created, like in the client of season 6 episode 3.
+        // RebuildMu: the spheres 4 and 5 (12/73, 12/74) and their seed spheres (12/118 to 12/129) are not created, like in the client of season 6 episode 3.
         (12, 130, 134, GameVersion.Season5Episode2), // Small Cape of Lord - Small Wings of Satan
         (12, 135, 135, GameVersion.Season6Episode1), // Little Warrior's Cloak
         (13, 0, 2, GameVersion.Version075), // Guardian Angel - Horn of Uniria

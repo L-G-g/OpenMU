@@ -14,23 +14,23 @@ using MUnique.OpenMU.Network;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
-/// The implementation of the <see cref="IStorySceneViewPlugIn"/> for cinematicas.dll in the PeroniaMU season 6 client.
+/// The implementation of the <see cref="IStorySceneViewPlugIn"/> for cinematicas.dll in the RebuildMu season 6 client.
 /// </summary>
 /// <remarks>
 /// The packet isn't part of the original protocol, and the original client ignores it. It uses the code 0xFF of the
-/// PeroniaMU interface:
+/// RebuildMu interface:
 /// <c>C2 [length, 2 bytes big endian] FF 30 [object id, 2 bytes big endian] [page count] [button count]
 /// [title] [note] [pages] [buttons]</c>. The texts are Latin-1 and end with a zero; the note may be empty. A button is
 /// <c>[id] [label]</c>. The client shows the pages one after another and the buttons on the last page. A button with
 /// an id above 0 is answered with the chat command <c>/historia [id] [object id]</c>; the id 0 just closes the scene.
 /// </remarks>
 [PlugIn]
-[Display(Name = "Story scene view (cinematicas.dll)", Description = "Sends the scenes of the story mode to cinematicas.dll of the PeroniaMU client (packet C2 FF 30).")]
+[Display(Name = "Story scene view (cinematicas.dll)", Description = "Sends the scenes of the story mode to cinematicas.dll of the RebuildMu client (packet C2 FF 30).")]
 [Guid("5C1E8A34-7B2F-4D69-9E3A-8F4B2C6D1A75")]
 public class StorySceneViewPlugIn : IStorySceneViewPlugIn
 {
     /// <summary>
-    /// The code of the packets of the PeroniaMU interface.
+    /// The code of the packets of the RebuildMu interface.
     /// </summary>
     internal const byte Code = 0xFF;
 

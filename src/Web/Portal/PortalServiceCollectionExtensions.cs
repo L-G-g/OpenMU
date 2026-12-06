@@ -20,7 +20,7 @@ public static class PortalServiceCollectionExtensions
     /// <param name="section">The configuration section <see cref="PortalSettings.SectionName"/>.</param>
     /// <param name="getServerTimeZone">Gets the time zone in which the event schedules are defined.</param>
     /// <returns>The same services, for chaining.</returns>
-    public static IServiceCollection AddPeroniaPortal(this IServiceCollection services, IConfiguration section, Func<TimeZoneInfo>? getServerTimeZone = null)
+    public static IServiceCollection AddRebuildMuPortal(this IServiceCollection services, IConfiguration section, Func<TimeZoneInfo>? getServerTimeZone = null)
     {
         var settings = new PortalSettings();
         section.Bind(settings);

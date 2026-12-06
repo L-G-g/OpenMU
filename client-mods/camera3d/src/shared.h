@@ -307,7 +307,7 @@ struct QuestsHost
 {
     int version;
     LogFunction log;
-    const char* iniPath; // camera3d.ini, para leer las secciones [Quests] y [PeroniaUi]
+    const char* iniPath; // camera3d.ini, para leer las secciones [Quests] y [RebuildUi]
 };
 
 // bool StartQuests(const QuestsHost* host): se llama una vez, despues de StartTabMap.
@@ -327,7 +327,7 @@ struct EventBoardHost
 {
     int version;
     LogFunction log;
-    const char* iniPath; // camera3d.ini, para leer las secciones [EventBoard] y [PeroniaUi]
+    const char* iniPath; // camera3d.ini, para leer las secciones [EventBoard] y [RebuildUi]
     void (*setKeyTick)(KeyTickCallback callback);
 };
 

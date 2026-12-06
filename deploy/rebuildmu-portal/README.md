@@ -1,4 +1,4 @@
-# Web pública de PeroniaMU (portal)
+# Web pública de RebuildMu (portal)
 
 El portal corre dentro del mismo proceso que el server (`openmu-startup`), en el puerto 8090,
 y Caddy lo publica en `https://peroniamu.duckdns.org` con HTTPS automático.

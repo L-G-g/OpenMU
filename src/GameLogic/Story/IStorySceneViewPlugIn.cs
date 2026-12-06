@@ -8,7 +8,7 @@ using MUnique.OpenMU.GameLogic.NPC;
 using MUnique.OpenMU.GameLogic.Views;
 
 /// <summary>
-/// A view plugin which shows the scenes of the story mode to a player, for cinematicas.dll of the PeroniaMU client.
+/// A view plugin which shows the scenes of the story mode to a player, for cinematicas.dll of the RebuildMu client.
 /// </summary>
 public interface IStorySceneViewPlugIn : IViewPlugIn
 {

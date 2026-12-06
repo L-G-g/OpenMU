@@ -43,7 +43,7 @@ public sealed record QuestlineEntry(QuestlineEntryKind Kind, int Number, int Min
 }
 
 /// <summary>
-/// The questline of PeroniaMU: the steps of the story and the tiers of the skill quests in one line, one after another.
+/// The questline of RebuildMu: the steps of the story and the tiers of the skill quests in one line, one after another.
 /// </summary>
 /// <remarks>
 /// The order isn't written down anywhere: it comes from the requirements, so that it follows the configuration.

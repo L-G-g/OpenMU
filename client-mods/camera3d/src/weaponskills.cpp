@@ -1,6 +1,6 @@
 // Skills de arma aprendidas: se usan sin el arma que las trae.
 //
-// En PeroniaMU las armas ya no dan skills: las skills de arma (Defense, Falling Slash, Lunge, Uppercut, Cyclone,
+// En RebuildMu las armas ya no dan skills: las skills de arma (Defense, Falling Slash, Lunge, Uppercut, Cyclone,
 // Slash, Triple Shot, Power Slash, Force Wave, Killing Blow, Beast Uppercut, Phoenix Shot) se aprenden con las quests
 // y llegan en la lista de skills del personaje. El cliente las sigue atando al arma:
 //

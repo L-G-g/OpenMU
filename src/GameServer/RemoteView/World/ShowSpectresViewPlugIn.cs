@@ -16,7 +16,7 @@ using MUnique.OpenMU.Network;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
-/// The implementation of the <see cref="IShowSpectresPlugIn"/> for espectros.dll in the PeroniaMU season 6 client.
+/// The implementation of the <see cref="IShowSpectresPlugIn"/> for espectros.dll in the RebuildMu season 6 client.
 /// </summary>
 /// <remarks>
 /// The packets aren't part of the original protocol, and the original client ignores them:

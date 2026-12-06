@@ -1861,7 +1861,7 @@
     <value>Show Object Health</value>
   </data>
   <data name="ShowObjectHealthPlugIn_Description" xml:space="preserve">
-    <value>Sends the remaining health of monsters and other objects to the game client, so that the PeroniaMU client mod can show health bars. The original client ignores it.</value>
+    <value>Sends the remaining health of monsters and other objects to the game client, so that the RebuildMu client mod can show health bars. The original client ignores it.</value>
   </data>
   <data name="ShowMoneyDrop075_Name" xml:space="preserve">
     <value>ShowMoneyDrop 0.75</value>
@@ -2685,13 +2685,13 @@
     <value>Show Loot Roll View (loot.dll)</value>
   </data>
   <data name="ShowLootRollViewPlugIn_Description" xml:space="preserve">
-    <value>Shows the need, greed or pass rolls of the dungeon in the window of loot.dll of the PeroniaMU client (packet C1 FC). The original client ignores it.</value>
+    <value>Shows the need, greed or pass rolls of the dungeon in the window of loot.dll of the RebuildMu client (packet C1 FC). The original client ignores it.</value>
   </data>
   <data name="ShowSpectresViewPlugIn_Name" xml:space="preserve">
     <value>Show Spectres View (espectros.dll)</value>
   </data>
   <data name="ShowSpectresViewPlugIn_Description" xml:space="preserve">
-    <value>Shows the spectres in the window of espectros.dll of the PeroniaMU client and marks them, so that the client draws them transparent (packet FD). The original client ignores it.</value>
+    <value>Shows the spectres in the window of espectros.dll of the RebuildMu client and marks them, so that the client draws them transparent (packet FD). The original client ignores it.</value>
   </data>
   <data name="PlayerShopSetItemPriceExtendedPacketHandlerPlugIn_Name" xml:space="preserve">
     <value>Player Shop - Set Price (with currency)</value>
@@ -2775,12 +2775,12 @@
     <value>Show Reset Button (resetbutton.dll)</value>
   </data>
   <data name="ShowResetAvailableViewPlugIn_Description" xml:space="preserve">
-    <value>Tells the reset button of resetbutton.dll of the PeroniaMU client whether the character can reset (packet C1 FF 00). The original client ignores it.</value>
+    <value>Tells the reset button of resetbutton.dll of the RebuildMu client whether the character can reset (packet C1 FF 00). The original client ignores it.</value>
   </data>
   <data name="ShowTokenShopViewPlugIn_Name" xml:space="preserve">
     <value>Show Token Shop (tokenshop.dll)</value>
   </data>
   <data name="ShowTokenShopViewPlugIn_Description" xml:space="preserve">
-    <value>Sends the tokens, prices and the opened tab of a token merchant to the tabs of tokenshop.dll in the PeroniaMU client.</value>
+    <value>Sends the tokens, prices and the opened tab of a token merchant to the tabs of tokenshop.dll in the RebuildMu client.</value>
   </data>
 </root>

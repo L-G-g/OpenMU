@@ -6415,7 +6415,7 @@ namespace MUnique.OpenMU.GameServer.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Sends the remaining health of monsters and other objects to the game client, so that the PeroniaMU client mod can show health bars. The original client ignores it..
+        ///   Looks up a localized string similar to Sends the remaining health of monsters and other objects to the game client, so that the RebuildMu client mod can show health bars. The original client ignores it..
         /// </summary>
         public static string ShowObjectHealthPlugIn_Description {
             get {

@@ -8,7 +8,7 @@ using MUnique.OpenMU.GameLogic.Views;
 
 /// <summary>
 /// Interface of a view which shows whether the character can do a reset right now,
-/// e.g. the reset button of resetbutton.dll in the PeroniaMU client.
+/// e.g. the reset button of resetbutton.dll in the RebuildMu client.
 /// </summary>
 public interface IShowResetAvailablePlugIn : IViewPlugIn
 {

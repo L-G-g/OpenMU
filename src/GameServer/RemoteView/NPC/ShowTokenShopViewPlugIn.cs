@@ -12,7 +12,7 @@ using MUnique.OpenMU.Network;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
-/// The implementation of the <see cref="IShowTokenShopPlugIn"/> for the tabs of tokenshop.dll in the PeroniaMU season 6 client.
+/// The implementation of the <see cref="IShowTokenShopPlugIn"/> for the tabs of tokenshop.dll in the RebuildMu season 6 client.
 /// </summary>
 /// <remarks>
 /// The packet isn't part of the original protocol, and the original client ignores it:

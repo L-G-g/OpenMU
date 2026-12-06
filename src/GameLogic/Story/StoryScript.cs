@@ -5,7 +5,7 @@
 namespace MUnique.OpenMU.GameLogic.Story;
 
 /// <summary>
-/// The script of the story mode of PeroniaMU: its steps and what the actors say.
+/// The script of the story mode of RebuildMu: its steps and what the actors say.
 /// </summary>
 /// <remarks>
 /// The story, as the players find it out: a thousand years ago the wizard Mephis Kundun of the Empire of Mu sealed the

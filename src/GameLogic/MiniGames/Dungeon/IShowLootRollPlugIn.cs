@@ -8,7 +8,7 @@ using MUnique.OpenMU.GameLogic.Views;
 
 /// <summary>
 /// Interface of a view which shows the rolls of need, greed or pass for the drops of a dungeon,
-/// e.g. the window of loot.dll in the PeroniaMU client. Without it, the players choose with chat commands.
+/// e.g. the window of loot.dll in the RebuildMu client. Without it, the players choose with chat commands.
 /// </summary>
 public interface IShowLootRollPlugIn : IViewPlugIn
 {

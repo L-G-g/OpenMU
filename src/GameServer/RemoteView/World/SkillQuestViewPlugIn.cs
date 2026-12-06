@@ -14,11 +14,11 @@ using MUnique.OpenMU.Network;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
-/// The implementation of the <see cref="ISkillQuestViewPlugIn"/> for quests.dll in the PeroniaMU season 6 client.
+/// The implementation of the <see cref="ISkillQuestViewPlugIn"/> for quests.dll in the RebuildMu season 6 client.
 /// </summary>
 /// <remarks>
 /// The packets aren't part of the original protocol, and the original client ignores them. They use the code 0xFF of the
-/// PeroniaMU interface (sub code 0x00 is the reset button):
+/// RebuildMu interface (sub code 0x00 is the reset button):
 /// <list type="bullet">
 ///   <item><c>C2 [length, 2 bytes big endian] FF 10 [count]</c> and per NPC <c>[object id, 2 bytes big endian] [mark]</c>
 ///         (1 = quest available, 2 = in progress, 3 = ready to deliver): the marks above the NPCs. They're repeated
@@ -31,7 +31,7 @@ using MUnique.OpenMU.PlugIns;
 /// Colors: 0 = white, 1 = gold, 2 = green, 3 = gray. Texts are Latin-1. The client answers with the chat command /quest.
 /// </remarks>
 [PlugIn]
-[Display(Name = "Skill quest view (quests.dll)", Description = "Sends the marks above the NPCs, the tracker and the quest window of the skill quests to quests.dll of the PeroniaMU client (packets C2 FF 10, 11 and 12).")]
+[Display(Name = "Skill quest view (quests.dll)", Description = "Sends the marks above the NPCs, the tracker and the quest window of the skill quests to quests.dll of the RebuildMu client (packets C2 FF 10, 11 and 12).")]
 [Guid("E3B7A1C5-9D2F-4A6E-8B4C-1F5D7A9E2C64")]
 public class SkillQuestViewPlugIn : ISkillQuestViewPlugIn
 {

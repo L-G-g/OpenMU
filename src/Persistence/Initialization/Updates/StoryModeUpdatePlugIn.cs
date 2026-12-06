@@ -9,7 +9,7 @@ using MUnique.OpenMU.Persistence.Initialization.VersionSeasonSix;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
-/// Adds the data of the story mode of PeroniaMU, see <see cref="StoryModeData"/>.
+/// Adds the data of the story mode of RebuildMu, see <see cref="StoryModeData"/>.
 /// </summary>
 /// <remarks>
 /// It's optional, because it changes how the game plays instead of correcting data.

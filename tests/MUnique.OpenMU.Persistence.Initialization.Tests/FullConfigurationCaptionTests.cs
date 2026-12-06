@@ -50,7 +50,7 @@ internal class FullConfigurationCaptionTests
             Is.EquivalentTo(LocalizedCaption.FindAll(reference).Where(caption => !string.IsNullOrWhiteSpace(caption.Value.ValueInNeutralLanguage))
                 .Select(GetCaptionKey)));
 
-        // PeroniaMU adds texts which are no resources, e.g. the descriptions of the zone drops, so they can't be translated or linked.
+        // RebuildMu adds texts which are no resources, e.g. the descriptions of the zone drops, so they can't be translated or linked.
         var customTexts = LocalizedCaption.FindAll(reference)
             .Where(caption => !string.IsNullOrWhiteSpace(caption.Value.ValueInNeutralLanguage) && string.IsNullOrEmpty(caption.Value.SourceKey))
             .Select(GetCaptionKey)

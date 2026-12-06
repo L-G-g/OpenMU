@@ -109,17 +109,17 @@ internal class ItemPriceDefinitions : InitializerBase
     ];
 
     /// <summary>
-    /// The prices of PeroniaMU. They come after the other prices, so that the numbers of the other definitions stay as they are.
+    /// The prices of RebuildMu. They come after the other prices, so that the numbers of the other definitions stay as they are.
     /// </summary>
     /// <remarks>
     /// Gaion's Order and the Mirror of Dimensions are sold by the event item merchant of Lumen (see <c>EventEntryItemShop</c>) for 100,000 zen.
     /// </remarks>
-    private static readonly IReadOnlyList<SpecialPrice> PeroniaPrices =
+    private static readonly IReadOnlyList<SpecialPrice> RebuildMuPrices =
     [
         new(nameof(ItemPriceDefinitionNames.EventEntryItems), "100000", Items: [(14, 102), (14, 111)]),
     ];
 
-    private static readonly IReadOnlyList<SpecialPrice> AllPrices = [.. SpecialPrices, .. GeneralPrices, .. PeroniaPrices];
+    private static readonly IReadOnlyList<SpecialPrice> AllPrices = [.. SpecialPrices, .. GeneralPrices, .. RebuildMuPrices];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ItemPriceDefinitions"/> class.
@@ -146,7 +146,7 @@ internal class ItemPriceDefinitions : InitializerBase
             this.GetOrCreateDefinition(price);
         }
 
-        var specialPrices = SpecialPrices.Concat(PeroniaPrices)
+        var specialPrices = SpecialPrices.Concat(RebuildMuPrices)
             .SelectMany(price => price.Items.Select(item => (Key: GetKey(item.Group, item.Number), Price: price)))
             .ToDictionary(entry => entry.Key, entry => entry.Price);
         foreach (var item in this.GameConfiguration.Items.Where(item => item.PriceDefinition is null))

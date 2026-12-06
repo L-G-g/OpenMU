@@ -5,7 +5,7 @@
 namespace MUnique.OpenMU.GameLogic.MiniGames.Dungeon;
 
 /// <summary>
-/// The messages of the dungeon, in Spanish for the players of PeroniaMU.
+/// The messages of the dungeon, in Spanish for the players of RebuildMu.
 /// They have no accents, because the game client doesn't show them.
 /// </summary>
 internal static class DungeonMessages

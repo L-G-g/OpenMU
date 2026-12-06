@@ -65,7 +65,7 @@ public class ItemSerializerTests<T>
         await new DataInitialization(this._contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(3, true).ConfigureAwait(false);
         this._gameConfiguration = (await this._contextProvider.CreateNewConfigurationContext().GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
 
-        // The skill quests of PeroniaMU take the skills off the weapons; the tests need a weapon with a skill.
+        // The skill quests of RebuildMu take the skills off the weapons; the tests need a weapon with a skill.
         var fallingSlash = this._gameConfiguration.Skills.First(s => s.Number == 19);
         foreach (var weapon in this._gameConfiguration.Items.Where(i => i.Name.ValueInNeutralLanguage is "Blade" or "Lighting Sword"))
         {

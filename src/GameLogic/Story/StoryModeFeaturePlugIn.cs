@@ -20,7 +20,7 @@ using MUnique.OpenMU.GameLogic.Spectres;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
-/// The story mode of PeroniaMU: Lumen, the stranger and Sebina tell the story of the game in scenes, which open the
+/// The story mode of RebuildMu: Lumen, the stranger and Sebina tell the story of the game in scenes, which open the
 /// maps step by step (see <see cref="StoryScript"/>).
 /// </summary>
 /// <remarks>

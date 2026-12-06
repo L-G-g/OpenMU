@@ -1,4 +1,4 @@
-# Novedades de la web de PeroniaMU
+# Novedades de la web de RebuildMu
 # Cada novedad empieza con una línea "## fecha | título". Abajo va el texto;
 # una línea vacía separa párrafos. La más nueva va arriba. La web lo relee sola al guardar.
 

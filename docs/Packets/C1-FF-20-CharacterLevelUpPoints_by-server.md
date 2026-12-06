@@ -2,7 +2,7 @@
 
 ## Is sent when
 
-The character has more level up points than the original season 6 client can know (65535), and the points were sent to the client or changed by adding stat points. This packet is not part of the original protocol; it's understood by the client mod points.dll of the PeroniaMU season 6 client. The original client ignores it.
+The character has more level up points than the original season 6 client can know (65535), and the points were sent to the client or changed by adding stat points. This packet is not part of the original protocol; it's understood by the client mod points.dll of the RebuildMu season 6 client. The original client ignores it.
 
 ## Causes the following actions on the client side
 

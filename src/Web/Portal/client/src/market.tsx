@@ -97,7 +97,7 @@ function useMyMarket(account: Account | null | undefined, version: number) {
 }
 
 function tickerMessages(trades: MarketTrade[] | null) {
-  if (!trades || trades.length === 0) return ['MERCADO PERONIA MU', 'PUBLICA DESDE TU DEPOSITO DE LA MERCADER'];
+  if (!trades || trades.length === 0) return ['MERCADO REBUILD MU', 'PUBLICA DESDE TU DEPOSITO DE LA MERCADER'];
   return trades.slice(0, 8).map((t) => `${t.buyerName.toUpperCase()} COMPRO ${itemTitle(t).toUpperCase()} · ${t.price} WC`);
 }
 

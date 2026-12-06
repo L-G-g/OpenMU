@@ -165,5 +165,5 @@ public sealed record StoryMemory(
             new(Mephis, "Estoy listo para el sacrificio."),
         ],
         "Volver a Kalima",
-        "Data\\Sound\\RecuerdoSacrificio.wav"); // a file of the PeroniaMU client, not of the original one
+        "Data\\Sound\\RecuerdoSacrificio.wav"); // a file of the RebuildMu client, not of the original one
 }

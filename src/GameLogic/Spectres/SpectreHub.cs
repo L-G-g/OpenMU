@@ -71,7 +71,7 @@ public static class SpectreHub
     public static Point DuelRivalStart { get; } = new(101, 75);
 
     /// <summary>
-    /// Gets the story which the guardian tells, as lines of text. The client of the PeroniaMU shows it in a window.
+    /// Gets the story which the guardian tells, as lines of text. The client of the RebuildMu shows it in a window.
     /// </summary>
     public static IReadOnlyList<string> Story { get; } =
     [

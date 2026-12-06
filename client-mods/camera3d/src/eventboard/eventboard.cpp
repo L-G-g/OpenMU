@@ -3,7 +3,7 @@
 // La tecla H ([EventBoard] Key) abre y cierra el board. Al abrirlo (y cada RefreshSeconds mientras esta abierto) se
 // manda el chat "/eventos" y el servidor (EventBoardViewPlugIn) contesta con un paquete que el main.exe original
 // ignora (su reparto de paquetes devuelve 1 para los codigos mayores a 0xF9). Usa el codigo 0xFF de la interfaz de
-// PeroniaMU:
+// RebuildMu:
 //   C2 [largo] FF 50 [cantidad] y por evento [abierto: 0 o 1] [segundos, 4 bytes big endian] [nombre terminado en 0]
 // Los segundos son hasta que abre la entrada, o, si esta abierta, hasta que cierra. Los nombres son Latin-1 y ya traen
 // el nivel que le toca al personaje por sus resets (por ejemplo "Devil Square 5"). La cuenta regresiva sigue en el
@@ -17,7 +17,7 @@
 //   - Con el mouse sobre el board, el mouse es de esta DLL: el juego no camina ni elige objetos.
 
 #include "../shared.h"
-#include "../ui/peroniaui.h"
+#include "../ui/rebuildui.h"
 
 #include <GL/gl.h>
 #include <stdio.h>
@@ -29,7 +29,7 @@
 
 namespace
 {
-    using PeroniaUi::Rect;
+    using RebuildUi::Rect;
 
     // --- Direcciones del main.exe 1.04d ---
     constexpr DWORD DispatchCallSite = 0x0065FD79;     // CALL al reparto al recibir cada paquete
@@ -232,7 +232,7 @@ namespace
     {
         const Rect board = BoardRect();
         const Rect close = CloseButtonRect();
-        PeroniaUi::BeginShapes();
+        RebuildUi::BeginShapes();
         FillRect(board, 0.0f, 0.0f, 0.0f, 0.88f);
         OutlineRect(board, 0.8f, 0.65f, 0.35f, 0.9f);
         const Rect inner = { board.left + 2, board.top + 2, board.width - 4, board.height - 4 };
@@ -248,8 +248,8 @@ namespace
             }
         }
 
-        PeroniaUi::MetalButton(close, PeroniaUi::StateOf(close, true));
-        PeroniaUi::EndShapes();
+        RebuildUi::MetalButton(close, RebuildUi::StateOf(close, true));
+        RebuildUi::EndShapes();
 
         BYTE* const renderer = *reinterpret_cast<BYTE**>(RenderText + 4);
         if (renderer == nullptr)
@@ -261,12 +261,12 @@ namespace
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
         const DWORD savedText = *reinterpret_cast<DWORD*>(renderer + 0x10);
         const DWORD savedBackground = *reinterpret_cast<DWORD*>(renderer + 0x14);
-        Text("Proximos eventos", board.left, board.top + 8, board.width, SortCenter, PeroniaUi::GoldText, true);
+        Text("Proximos eventos", board.left, board.top + 8, board.width, SortCenter, RebuildUi::GoldText, true);
         const float right = board.Right() - Padding;
         if (g_entries.empty())
         {
             Text(g_received ? "No hay eventos programados." : "Cargando...", board.left, board.top + TitleHeight,
-                board.width, SortCenter, PeroniaUi::Rgb(150, 140, 130), false);
+                board.width, SortCenter, RebuildUi::Rgb(150, 140, 130), false);
         }
 
         for (int i = 0; i < static_cast<int>(g_entries.size()) && i < VisibleRows; i++)
@@ -286,7 +286,7 @@ namespace
                 strcpy_s(time, remaining == 0 ? "abriendo" : clock);
             }
 
-            const DWORD color = entry.open ? PeroniaUi::Rgb(120, 230, 120) : (i == 0 ? PeroniaUi::GoldText : PeroniaUi::Rgb(230, 230, 230));
+            const DWORD color = entry.open ? RebuildUi::Rgb(120, 230, 120) : (i == 0 ? RebuildUi::GoldText : RebuildUi::Rgb(230, 230, 230));
             Text(entry.name.c_str(), board.left + Padding, top, board.width - Padding * 2, SortLeft, color, entry.open || i == 0);
             const float width = TextWidth(time, entry.open);
             Text(time, right - width, top, width + 2, SortLeft, color, entry.open);
@@ -297,10 +297,10 @@ namespace
         reinterpret_cast<SetFontType>(SetFontFunction)(RenderText, nullptr, *NormalFont);
         reinterpret_cast<void(__cdecl*)()>(DisableAlphaBlendFunction)();
 
-        const auto closeState = PeroniaUi::StateOf(close, true);
-        PeroniaUi::ButtonText(close, "Cerrar",
-            closeState == PeroniaUi::ButtonState::Normal ? PeroniaUi::GoldText : PeroniaUi::GoldTextHover, false,
-            closeState == PeroniaUi::ButtonState::Pressed);
+        const auto closeState = RebuildUi::StateOf(close, true);
+        RebuildUi::ButtonText(close, "Cerrar",
+            closeState == RebuildUi::ButtonState::Normal ? RebuildUi::GoldText : RebuildUi::GoldTextHover, false,
+            closeState == RebuildUi::ButtonState::Pressed);
     }
 
     void UpdateBoard()
@@ -414,7 +414,7 @@ namespace
         SendPendingRequest();
         UpdateBoard();
         const bool windowHasMouse = *reinterpret_cast<const DWORD*>(manager + WindowManagerMouse) != 0;
-        g_mouseOver = g_open && !windowHasMouse && PeroniaUi::MouseInside(BoardRect());
+        g_mouseOver = g_open && !windowHasMouse && RebuildUi::MouseInside(BoardRect());
         if (!g_mouseOver)
         {
             return g_nextMouse(manager, unused);
@@ -422,7 +422,7 @@ namespace
 
         // El mouse es de esta DLL: ninguna ventana lo tiene y el juego no camina.
         *reinterpret_cast<DWORD*>(manager + WindowManagerMouse) = 0;
-        if (reinterpret_cast<KeyStateType>(IsReleaseFunction)(VK_LBUTTON) && PeroniaUi::MouseInside(CloseButtonRect()))
+        if (reinterpret_cast<KeyStateType>(IsReleaseFunction)(VK_LBUTTON) && RebuildUi::MouseInside(CloseButtonRect()))
         {
             g_open = false;
             g_mouseOver = false;
@@ -801,7 +801,7 @@ extern "C" __declspec(dllexport) bool StartEventBoard(const EventBoardHost* host
         return false;
     }
 
-    PeroniaUi::Initialize(host->iniPath, host->log);
+    RebuildUi::Initialize(host->iniPath, host->log);
     g_nextDispatch = reinterpret_cast<DispatchType>(dispatch);
     g_nextDraw = reinterpret_cast<DrawType>(draw);
     g_nextMouse = reinterpret_cast<MouseType>(mouse);

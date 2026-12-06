@@ -16,7 +16,7 @@ using MUnique.OpenMU.GameLogic.Story;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
-/// The skill quests of PeroniaMU: NPCs teach skills when the player completes their quests.
+/// The skill quests of RebuildMu: NPCs teach skills when the player completes their quests.
 /// </summary>
 /// <remarks>
 /// The quests are <see cref="QuestDefinition"/>s of the NPCs with a group of <see cref="SkillQuestGroups"/>. A quest

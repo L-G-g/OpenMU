@@ -7,7 +7,7 @@ namespace MUnique.OpenMU.GameLogic.PlugIns.EventRework;
 using MUnique.OpenMU.GameLogic.Views;
 
 /// <summary>
-/// A view plugin which shows the board of the next events, for eventboard.dll of the PeroniaMU client.
+/// A view plugin which shows the board of the next events, for eventboard.dll of the RebuildMu client.
 /// </summary>
 public interface IEventBoardViewPlugIn : IViewPlugIn
 {
